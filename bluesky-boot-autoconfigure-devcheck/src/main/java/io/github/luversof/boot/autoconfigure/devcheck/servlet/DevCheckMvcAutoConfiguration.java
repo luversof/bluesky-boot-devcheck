@@ -1,7 +1,10 @@
 package io.github.luversof.boot.autoconfigure.devcheck.servlet;
 
 import java.lang.reflect.Method;
+import java.util.Arrays;
 
+import org.springframework.beans.factory.ListableBeanFactory;
+import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -81,10 +84,7 @@ public class DevCheckMvcAutoConfiguration implements WebMvcConfigurer {
           @Override
           protected RequestMappingInfo getMappingForMethod(Method method, Class<?> handlerType) {
             RequestMappingInfo mappingInfo = super.getMappingForMethod(method, handlerType);
-            if (mappingInfo != null
-                && (handlerType.isAnnotationPresent(DevCheckController.class)
-                    || handlerType.isAnnotationPresent(DevCheckApiController.class)
-                    || handlerType.isAnnotationPresent(DevCheckViewController.class))) {
+            if (mappingInfo != null && isDevCheckHandler(handlerType)) {
               // prefix 도 이 handler mapping 의 매칭 방식(PathPatternParser / AntPathMatcher)으로 만든다.
               // 기본 옵션으로 만들면 PathPattern 조건이 되어, ant-path-matcher 를 쓰는 앱에서는 문자열 패턴
               // 조건과 합쳐지지 않고 "Neither PathPatterns nor String patterns condition" 으로 기동이 실패한다.
@@ -98,6 +98,37 @@ public class DevCheckMvcAutoConfiguration implements WebMvcConfigurer {
         };
       }
     };
+  }
+
+  /**
+   * 접두어가 실제로 붙었는지 기동 때 확인한다. Boot 는 WebMvcRegistrations 가 하나일 때만 쓰므로, 앱이 하나 더 두거나
+   * {@code @EnableWebMvc} 를 쓰면 위 등록이 버려져 dev-check 주소가 접두어 없이 루트에 열린다.
+   */
+  @Bean
+  SmartInitializingSingleton blueskyBootDevCheckPathPrefixVerifier(
+      ListableBeanFactory beanFactory) {
+    return () ->
+        beanFactory.getBeansOfType(RequestMappingHandlerMapping.class).values().stream()
+            .flatMap(mapping -> mapping.getHandlerMethods().entrySet().stream())
+            .filter(entry -> isDevCheckHandler(entry.getValue().getBeanType()))
+            .flatMap(entry -> entry.getKey().getPatternValues().stream())
+            .filter(pattern -> Arrays.stream(pathPrefixes).noneMatch(pattern::startsWith))
+            .findFirst()
+            .ifPresent(pattern -> {
+              throw new IllegalStateException(
+                  "dev-check mapping "
+                      + pattern
+                      + " is not under path prefixes "
+                      + Arrays.toString(pathPrefixes)
+                      + ": another WebMvcRegistrations bean or @EnableWebMvc replaced the dev-check"
+                      + " handler mapping");
+            });
+  }
+
+  private static boolean isDevCheckHandler(Class<?> handlerType) {
+    return handlerType.isAnnotationPresent(DevCheckController.class)
+        || handlerType.isAnnotationPresent(DevCheckApiController.class)
+        || handlerType.isAnnotationPresent(DevCheckViewController.class);
   }
 
   @Override

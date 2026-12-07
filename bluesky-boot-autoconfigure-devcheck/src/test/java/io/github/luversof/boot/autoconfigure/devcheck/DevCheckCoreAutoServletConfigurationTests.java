@@ -12,6 +12,7 @@ import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.autoconfigure.logging.ConditionEvaluationReportLoggingListener;
 import org.springframework.boot.logging.LogLevel;
 import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
+import org.springframework.boot.webmvc.autoconfigure.WebMvcRegistrations;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
 import io.github.luversof.boot.devcheck.controller.DevCheckConfigurationMetadataController;
@@ -60,6 +61,8 @@ class DevCheckCoreAutoServletConfigurationTests {
             "bluesky-boot.core.api-key=sk-live-123",
             "bluesky-boot.core.key-store=classpath:keystore.p12",
             "bluesky-boot.core.db-url=jdbc:mysql://app:dbpass@db.local:3306/main",
+            "bluesky-boot.core.query-url=jdbc:mysql://db.local/main?user=app&password=qpass&ssl=true",
+            "bluesky-boot.core.mssql-url=jdbc:sqlserver://db.local;user=app;Password=mpass",
             "bluesky-boot.core.raw-source=resolved-value",
             "bluesky-boot.core.placeholder-sample=${bluesky-boot.core.raw-source}")
         .run(context -> {
@@ -88,7 +91,17 @@ class DevCheckCoreAutoServletConfigurationTests {
           assertThat(byName)
               .containsEntry(
                   "bluesky-boot.core.db-url", "jdbc:mysql://app:****@db.local:3306/main");
-          assertThat(properties.toString()).doesNotContain("dbpass", "sk-live-123");
+          // a password given as a URL parameter is hidden too, other parameters stay readable
+          assertThat(byName)
+              .containsEntry(
+                  "bluesky-boot.core.query-url",
+                  "jdbc:mysql://db.local/main?user=app&password=****&ssl=true");
+          assertThat(byName)
+              .containsEntry(
+                  "bluesky-boot.core.mssql-url",
+                  "jdbc:sqlserver://db.local;user=app;Password=****");
+          assertThat(properties.toString())
+              .doesNotContain("dbpass", "sk-live-123", "qpass", "mpass");
           assertThat(byName.keySet()).allMatch(name -> name.startsWith("bluesky-boot.core"));
 
           // no prefix requested -> nothing, so the whole environment is never dumped
@@ -107,5 +120,18 @@ class DevCheckCoreAutoServletConfigurationTests {
       assertThat(patterns)
           .anyMatch(p -> p.contains("/_check/devcheck/metadata/configurationMetadata"));
     });
+  }
+
+  @Test
+  void failsFastWhenAnotherWebMvcRegistrationsDropsThePrefix() {
+    // Boot 는 WebMvcRegistrations 가 둘이면 아무것도 쓰지 않는다 - 그러면 dev-check 가 접두어 없이 루트에 열린다
+    this.contextRunner
+        .withBean(
+            "appWebMvcRegistrations", WebMvcRegistrations.class, () -> new WebMvcRegistrations() {})
+        .run(context -> {
+          assertThat(context).hasFailed();
+          assertThat(context.getStartupFailure())
+              .hasStackTraceContaining("is not under path prefixes [/_check]");
+        });
   }
 }

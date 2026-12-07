@@ -67,6 +67,9 @@ public class DevCheckConfigurationMetadataController {
   /** The password part of {@code scheme://user:password@host}, which can sit in any value. */
   private static final Pattern URL_PASSWORD = Pattern.compile("(://[^/:@\\s]*:)[^/@\\s]+@");
 
+  /** A password given as a URL parameter: {@code ?password=...}, {@code ;password=...}. */
+  private static final Pattern PARAM_PASSWORD = Pattern.compile("(?i)((?:password|pwd)=)[^&;\\s]+");
+
   private final ConfigurableEnvironment environment;
 
   public DevCheckConfigurationMetadataController(ConfigurableEnvironment environment) {
@@ -214,7 +217,11 @@ public class DevCheckConfigurationMetadataController {
   }
 
   private static String maskUrlPassword(String value) {
-    return value == null ? null : URL_PASSWORD.matcher(value).replaceAll("$1****@");
+    if (value == null) {
+      return null;
+    }
+    var masked = URL_PASSWORD.matcher(value).replaceAll("$1****@");
+    return PARAM_PASSWORD.matcher(masked).replaceAll("$1****");
   }
 
   private boolean isSecret(String name) {

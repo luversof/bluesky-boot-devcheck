@@ -65,7 +65,7 @@ public class DevCheckConfigurationMetadataController {
   };
 
   /** The password part of {@code scheme://user:password@host}, which can sit in any value. */
-  private static final Pattern URL_PASSWORD = Pattern.compile("(://[^/:@\\s]*:)[^/@\\s]+@");
+  private static final Pattern URL_PASSWORD = Pattern.compile("(://[^/:@\\s]*:)[^/\\s]+@");
 
   /** A password given as a URL parameter: {@code ?password=...}, {@code ;password=...}. */
   private static final Pattern PARAM_PASSWORD = Pattern.compile("(?i)((?:password|pwd)=)[^&;\\s]+");

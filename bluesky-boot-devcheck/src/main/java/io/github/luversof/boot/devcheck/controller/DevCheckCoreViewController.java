@@ -12,24 +12,26 @@ import io.github.luversof.boot.devcheck.annotation.DevCheckViewController;
 @DevCheckViewController
 public class DevCheckCoreViewController {
 
+  // 화면은 static/ 밖에 둔다 - static/ 아래면 Boot 가 dev-check 를 꺼도 누구에게나 내준다
+
   @GetMapping("/index")
   public ResponseEntity<Resource> index() {
-    return forwardToStaticResource("static/_check/devCheckInfo.html");
+    return forwardToStaticResource("META-INF/devcheck/devCheckInfo.html");
   }
 
   @GetMapping("/util")
   public ResponseEntity<Resource> util() {
-    return forwardToStaticResource("static/_check/devCheckUtilInfo.html");
+    return forwardToStaticResource("META-INF/devcheck/devCheckUtilInfo.html");
   }
 
   @GetMapping("/jsonView")
   public ResponseEntity<Resource> jsonView() {
-    return forwardToStaticResource("static/_check/devCheckJsonView.html");
+    return forwardToStaticResource("META-INF/devcheck/devCheckJsonView.html");
   }
 
   @GetMapping("/propertiesView")
   public ResponseEntity<Resource> propertiesView() {
-    return forwardToStaticResource("static/_check/devCheckPropertiesView.html");
+    return forwardToStaticResource("META-INF/devcheck/devCheckPropertiesView.html");
   }
 
   private ResponseEntity<Resource> forwardToStaticResource(String resourcePath) {

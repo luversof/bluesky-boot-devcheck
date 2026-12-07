@@ -2,9 +2,11 @@ package io.github.luversof.boot.devcheck.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.io.IOException;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import org.springframework.http.HttpStatus;
 
 class DevCheckCoreViewControllerTests {
@@ -23,5 +25,12 @@ class DevCheckCoreViewControllerTests {
       assertThat(entity.getStatusCode()).isEqualTo(HttpStatus.OK);
       assertThat(entity.getHeaders().getCacheControl()).isEqualTo("no-cache");
     }
+  }
+
+  @Test
+  void pagesAreNotUnderStaticResources() throws IOException {
+    // static/ 아래면 Boot 기본 정적 리소스로 dev-check 를 꺼도 열린다
+    assertThat(new PathMatchingResourcePatternResolver().getResources("classpath*:static/_check/*"))
+        .isEmpty();
   }
 }

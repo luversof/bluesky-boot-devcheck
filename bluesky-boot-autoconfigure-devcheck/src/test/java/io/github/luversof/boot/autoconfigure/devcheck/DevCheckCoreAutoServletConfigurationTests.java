@@ -61,6 +61,7 @@ class DevCheckCoreAutoServletConfigurationTests {
             "bluesky-boot.core.api-key=sk-live-123",
             "bluesky-boot.core.key-store=classpath:keystore.p12",
             "bluesky-boot.core.db-url=jdbc:mysql://app:dbpass@db.local:3306/main",
+            "bluesky-boot.core.redis-url=redis://:at@pass@redis.local:6379/0",
             "bluesky-boot.core.query-url=jdbc:mysql://db.local/main?user=app&password=qpass&ssl=true",
             "bluesky-boot.core.mssql-url=jdbc:sqlserver://db.local;user=app;Password=mpass",
             "bluesky-boot.core.raw-source=resolved-value",
@@ -91,6 +92,9 @@ class DevCheckCoreAutoServletConfigurationTests {
           assertThat(byName)
               .containsEntry(
                   "bluesky-boot.core.db-url", "jdbc:mysql://app:****@db.local:3306/main");
+          // an "@" inside the password is hidden up to the host
+          assertThat(byName)
+              .containsEntry("bluesky-boot.core.redis-url", "redis://:****@redis.local:6379/0");
           // a password given as a URL parameter is hidden too, other parameters stay readable
           assertThat(byName)
               .containsEntry(
@@ -101,7 +105,7 @@ class DevCheckCoreAutoServletConfigurationTests {
                   "bluesky-boot.core.mssql-url",
                   "jdbc:sqlserver://db.local;user=app;Password=****");
           assertThat(properties.toString())
-              .doesNotContain("dbpass", "sk-live-123", "qpass", "mpass");
+              .doesNotContain("dbpass", "sk-live-123", "qpass", "mpass", "at@pass");
           assertThat(byName.keySet()).allMatch(name -> name.startsWith("bluesky-boot.core"));
 
           // no prefix requested -> nothing, so the whole environment is never dumped

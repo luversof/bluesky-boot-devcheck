@@ -101,11 +101,6 @@ function toggleFavorite(id, meta, scope){
   applyFavoritesUI(scope);
 }
 
-function findMethodRowById(id){
-  var rows = Array.from(document.querySelectorAll(FAV_ROW_SELECTOR));
-  return rows.find(function(r){ return r.dataset.methodId === id; });
-}
-
 function extractLeadingEmoji(text){
   if(!text) return '';
   try{
@@ -116,20 +111,6 @@ function extractLeadingEmoji(text){
   }catch(e){}
   var m2 = text.match(/^[\u231A-\u231B\u23E9-\u23F3\u25AA-\u25AB\u25B6\u25C0\u2600-\u26FF\u2700-\u27BF\u1F300-\u1F6FF\u1F900-\u1F9FF]+/);
   return m2 ? m2[0] : '';
-}
-
-function getMethodEmojiForFavorite(id){
-  var row = findMethodRowById(id);
-  if(!row) return '';
-  var line = row.querySelector('.method-line') || row;
-  var txt = (line.textContent || '').trim();
-  var emoji = extractLeadingEmoji(txt);
-  return emoji || '';
-}
-
-function escapeHtml(str){
-  if(str === null || str === undefined) return '';
-  return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
 }
 
 // compute a clean method name for display: prefer id (::method) then fallback to label

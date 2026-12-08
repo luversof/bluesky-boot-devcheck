@@ -4,6 +4,10 @@ import static io.github.luversof.boot.autoconfigure.devcheck.AutoConfigurationTe
 import static io.github.luversof.boot.autoconfigure.devcheck.AutoConfigurationTestInfo.DEVCHECK_CORE_SERVLET_USER_CONFIGURATION;
 import static io.github.luversof.boot.autoconfigure.devcheck.AutoConfigurationTestInfo.DEVCHECK_SERVLET_CONFIGURATION;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
@@ -13,6 +17,8 @@ import org.springframework.boot.autoconfigure.logging.ConditionEvaluationReportL
 import org.springframework.boot.logging.LogLevel;
 import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
 import org.springframework.boot.webmvc.autoconfigure.WebMvcRegistrations;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
 import io.github.luversof.boot.devcheck.controller.DevCheckConfigurationMetadataController;
@@ -123,6 +129,22 @@ class DevCheckCoreAutoServletConfigurationTests {
               .toList();
       assertThat(patterns)
           .anyMatch(p -> p.contains("/_check/devcheck/metadata/configurationMetadata"));
+    });
+  }
+
+  @Test
+  void pagesLoadTheSharedFavoritesScriptUnderThePrefix() {
+    this.contextRunner.run(context -> {
+      var mockMvc = MockMvcBuilders.webAppContextSetup(context).build();
+      // 화면은 상대 경로 favorites.js 로 불러온다 - 브라우저처럼 Accept */* 로 요청
+      mockMvc
+          .perform(get("/_check/favorites.js").accept(MediaType.ALL))
+          .andExpect(status().isOk())
+          .andExpect(content().contentType("text/javascript"));
+      mockMvc
+          .perform(get("/_check/util").accept(MediaType.TEXT_HTML))
+          .andExpect(status().isOk())
+          .andExpect(content().string(containsString("<script src=\"favorites.js\"></script>")));
     });
   }
 

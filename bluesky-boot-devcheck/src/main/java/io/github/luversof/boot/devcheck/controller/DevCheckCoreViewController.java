@@ -12,6 +12,8 @@ import io.github.luversof.boot.devcheck.annotation.DevCheckViewController;
 @DevCheckViewController
 public class DevCheckCoreViewController {
 
+  private static final String TEXT_JAVASCRIPT = "text/javascript";
+
   // 화면은 static/ 밖에 둔다 - static/ 아래면 Boot 가 dev-check 를 꺼도 누구에게나 내준다
 
   @GetMapping("/index")
@@ -34,14 +36,26 @@ public class DevCheckCoreViewController {
     return forwardToStaticResource("META-INF/devcheck/devCheckPropertiesView.html");
   }
 
+  /** index·util 화면이 함께 쓰는 즐겨찾기 스크립트. 화면과 같은 접두어 아래라 상대 경로로 불러온다. */
+  @GetMapping(value = "/favorites.js", produces = TEXT_JAVASCRIPT)
+  public ResponseEntity<Resource> favorites() {
+    return forwardToStaticResource(
+        "META-INF/devcheck/devCheckFavorites.js", MediaType.parseMediaType(TEXT_JAVASCRIPT));
+  }
+
   private ResponseEntity<Resource> forwardToStaticResource(String resourcePath) {
+    return forwardToStaticResource(resourcePath, MediaType.TEXT_HTML);
+  }
+
+  private ResponseEntity<Resource> forwardToStaticResource(
+      String resourcePath, MediaType mediaType) {
     ClassPathResource resource = new ClassPathResource(resourcePath);
     if (!resource.exists()) {
       return ResponseEntity.notFound().build();
     }
     // 라이브러리를 올리면 화면도 바로 바뀌어야 한다 - 예전 365일 캐시는 옛 화면을 붙잡았다
     return ResponseEntity.ok()
-        .contentType(MediaType.TEXT_HTML)
+        .contentType(mediaType)
         .cacheControl(CacheControl.noCache())
         .body(resource);
   }

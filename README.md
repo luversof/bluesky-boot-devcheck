@@ -5,19 +5,19 @@ bluesky-boot-autoconfigure-devcheck는 Spring Boot 기반 프로젝트에서 개
 
 개발 확인용 controller method 목록은 `/_check` 에서 확인할 수 있고 utility static method 목록은 `/_check/util` 에서 확인할 수 있습니다.
 
-Thymeleaf를 사용하는 경우 Thymeleaf UI 기반으로 목록이 제공되며 그 외의 경우 JSON으로 목록을 제공합니다.
+목록은 라이브러리에 들어 있는 HTML 화면으로 제공되고, 같은 내용을 JSON API로도 조회할 수 있습니다.
 -->
 
 bluesky-boot-autoconfigure-devcheck is a library that helps you check the list of controller methods for developer checks and the list of commonly used utility static methods that Spring Boot-based projects create to check their development.
 
 The list of controller methods for development checks can be found in `/_check` and the list of utility static methods can be found in `/_check/util`.
 
-If you are using Thymeleaf, the list is provided based on the Thymeleaf UI, otherwise the list is provided in JSON.
+The lists are shown on HTML pages bundled with the library, and the same data is available as a JSON API.
 
 **Prerequisites**
 
-- [Java 17](https://openjdk.java.net/)
-- [Spring Boot 3.4.0](https://spring.io/)
+- [Java 25](https://openjdk.java.net/)
+- [Spring Boot 4.2.0](https://spring.io/)
 
 ## settings
 
@@ -213,3 +213,4 @@ The corresponding utility static method is added to the `/_check/util` list, as 
 | 1.0.2 | Java 11, Spring Boot 2.6.1 |
 | 2.0.0 | Java 17, Spring Boot 2.7.1 |
 | 3.1.0 | Java 17, Spring Boot 3.1.0 |
+| 4.2.0 | Java 25, Spring Boot 4.2.0 |

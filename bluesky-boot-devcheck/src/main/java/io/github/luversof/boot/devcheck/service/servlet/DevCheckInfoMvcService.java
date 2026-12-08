@@ -29,7 +29,6 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
 import org.springframework.web.servlet.mvc.method.annotation.ServletRequestMethodArgumentResolver;
 import org.springframework.web.util.UrlPathHelper;
 
-import io.github.luversof.boot.devcheck.DevCheckProperties;
 import io.github.luversof.boot.devcheck.annotation.DevCheckController;
 import io.github.luversof.boot.devcheck.annotation.DevCheckDescription;
 import io.github.luversof.boot.devcheck.domain.DevCheckInfo;
@@ -40,6 +39,8 @@ public class DevCheckInfoMvcService implements ApplicationContextAware {
   /** path prefix &rarr; 목록. 요청 스레드 여럿이 동시에 채울 수 있다. */
   private final Map<String, List<DevCheckInfo>> devCheckInfoListMap = new ConcurrentHashMap<>();
 
+  private final String[] pathPrefixes;
+
   private ApplicationContext applicationContext;
 
   /** Locale·TimeZone 처럼 단순 타입이어도 요청에서 채우는 인자를 가려낸다. */
@@ -49,16 +50,18 @@ public class DevCheckInfoMvcService implements ApplicationContextAware {
   private final ParameterNameDiscoverer parameterNameDiscoverer =
       new DefaultParameterNameDiscoverer();
 
+  public DevCheckInfoMvcService(String[] pathPrefixes) {
+    this.pathPrefixes = pathPrefixes;
+  }
+
   @Override
   public void setApplicationContext(ApplicationContext applicationContext) throws BeansException {
     this.applicationContext = applicationContext;
   }
 
   public List<DevCheckInfo> getDevCheckInfoList() {
-    var devCheckProperties = applicationContext.getBean(DevCheckProperties.class);
     var currentPathPrefix =
-        DevCheckUtil.getCurrentPathPrefix(
-            devCheckProperties.getPathPrefixes(), currentPathWithinApplication());
+        DevCheckUtil.getCurrentPathPrefix(pathPrefixes, currentPathWithinApplication());
     return devCheckInfoListMap.computeIfAbsent(
         currentPathPrefix == null ? "" : currentPathPrefix, prefix -> createDevCheckInfoList());
   }
@@ -104,7 +107,6 @@ public class DevCheckInfoMvcService implements ApplicationContextAware {
    * @return
    */
   private Map<RequestMappingInfo, HandlerMethod> getTargetHandlerMethodMap() {
-    var pathPrefixes = applicationContext.getBean(DevCheckProperties.class).getPathPrefixes();
     // getPatternValues 는 PathPattern·AntPathMatcher 두 방식 모두에서 채워진다
     return getHandlerMethodMap().entrySet().stream()
         .filter(handlerMapping ->
@@ -136,10 +138,7 @@ public class DevCheckInfoMvcService implements ApplicationContextAware {
 
     // 현재 요청의 path prefix 주소를 앞에 둔다 - 컨텍스트 경로를 붙이기 전에 비교해야 맞는다
     var patterns = new ArrayList<>(requestMappingInfo.getPatternValues());
-    DevCheckUtil.sortUrlList(
-        patterns,
-        applicationContext.getBean(DevCheckProperties.class).getPathPrefixes(),
-        currentPathWithinApplication());
+    DevCheckUtil.sortUrlList(patterns, pathPrefixes, currentPathWithinApplication());
     var urlList =
         patterns.stream()
             .map(pattern -> getUrlWithParameter(pattern, handlerMethod.getMethod()))

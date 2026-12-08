@@ -85,7 +85,9 @@ class DevCheckInfoMvcServiceTests {
         new ServletRequestAttributes(new MockHttpServletRequest("GET", "/_check/index")));
     var method = UrlSample.class.getDeclaredMethod("find", String.class, String.class);
 
-    assertThat(new DevCheckInfoMvcService().getUrlWithParameter("/_check/items/{id}", method))
+    assertThat(
+            new DevCheckInfoMvcService(new String[] {"/_check"})
+                .getUrlWithParameter("/_check/items/{id}", method))
         .isEqualTo("/_check/items/{id}?name={name}");
   }
 
@@ -103,7 +105,9 @@ class DevCheckInfoMvcServiceTests {
             List.class,
             int.class);
 
-    assertThat(new DevCheckInfoMvcService().getUrlWithParameter("/_check/search", method))
+    assertThat(
+            new DevCheckInfoMvcService(new String[] {"/_check"})
+                .getUrlWithParameter("/_check/search", method))
         .isEqualTo("/_check/search?q={q}&tags={tags}&page={page}");
   }
 

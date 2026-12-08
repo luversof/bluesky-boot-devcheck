@@ -24,7 +24,7 @@ class DevCheckUtilInfoServiceTests {
 
     var first = service.getDevCheckUtilInfo();
     assertThat(first).extracting("methodName").containsExactly("SampleDevCheckUtil");
-    assertThat(first.get(0).methodInfoList()).extracting("method").containsExactly("echo");
+    assertThat(first.get(0).methodInfoList()).extracting("method").containsExactly("alpha", "echo");
     assertThat(service.getDevCheckUtilInfo()).isSameAs(first);
   }
 }

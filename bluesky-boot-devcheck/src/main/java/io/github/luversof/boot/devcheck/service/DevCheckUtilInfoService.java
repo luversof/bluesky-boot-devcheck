@@ -4,6 +4,7 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -43,7 +44,11 @@ public class DevCheckUtilInfoService {
     synchronized (this) {
       if (devCheckUtilInfoList == null) {
         devCheckUtilInfoList =
-            getTargetClassSet().stream().map(this::createDevCheckUtilInfo).toList();
+            getTargetClassSet().stream()
+                // 클래스·메서드 순서를 보장하지 않으므로 이름순으로 둔다 - 재기동마다 화면 순서가 바뀌지 않게
+                .sorted(Comparator.comparing(Class<?>::getSimpleName).thenComparing(Class::getName))
+                .map(this::createDevCheckUtilInfo)
+                .toList();
       }
       return devCheckUtilInfoList;
     }
@@ -85,6 +90,7 @@ public class DevCheckUtilInfoService {
           return Modifier.isPublic(method.getModifiers())
               && (description == null || description.displayable());
         })
+        .sorted(Comparator.comparing(Method::getName).thenComparingInt(Method::getParameterCount))
         .forEach(method -> devCheckUtilMethodInfoList.add(createDevCheckUtilMethodInfo(method)));
 
     return new DevCheckUtilInfo(targetClass.getSimpleName(), devCheckUtilMethodInfoList);

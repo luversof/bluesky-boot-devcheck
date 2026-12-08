@@ -48,7 +48,7 @@ public class DevCheckMvcAutoConfiguration implements WebMvcConfigurer {
 
   @Bean
   DevCheckInfoMvcService blueskyBootDevCheckInfoMvcService() {
-    return new DevCheckInfoMvcService();
+    return new DevCheckInfoMvcService(pathPrefixes);
   }
 
   @Bean

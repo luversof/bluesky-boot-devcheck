@@ -10,4 +10,8 @@ public final class SampleDevCheckUtil {
   public static String echo(String value) {
     return value;
   }
+
+  public static String alpha() {
+    return "alpha";
+  }
 }

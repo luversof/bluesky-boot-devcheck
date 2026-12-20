@@ -289,8 +289,8 @@ function updateEditorPlaceholder() {
   var ed = document.getElementById("pvEditor");
   if (!PREFIXES.length) { ed.placeholder = "properties 입력 — Ctrl+Space로 자동완성"; return; }
   var p = PREFIXES[0];
-  var key = p.keys.filter(function (k) { return !STRUCTURAL[k.name]; })[0];
   var target = p.container.modules && MODULE_NAMES.length ? ".modules." + MODULE_NAMES[0] : "";
+  var key = (target ? p.itemKeys : p.keys).filter(function (k) { return !STRUCTURAL[k.name]; })[0];
   ed.placeholder = "예) " + p.prefix + target + (key ? "." + key.name : "") + "=값";
 }
 
@@ -456,11 +456,14 @@ function baselineValue(prefix, moduleName, suffix) {
 // module-aware prefix; the same holds for "groups".
 function buildKeyIndex() {
   var mapContainers = {};       // prefix -> { modules:bool, groups:bool }
+  var valueTypes = {};          // prefix -> map value type (the parent's properties class)
   META.properties.forEach(function (p) {
     var m = /^(.*)\.(modules|groups)$/.exec(p.name);
     // the value type must be a properties class, not Map<String,String> and friends
-    if (m && /^java\.util\.Map<[^,]+,\s*(?!java\.)[a-z][\w.]*\.[A-Z]/.test(p.type || "")) {
+    var vt = m && /^java\.util\.Map<[^,]+,\s*((?!java\.)[a-z][\w.]*\.[A-Z][\w.$]*)>$/.exec(p.type || "");
+    if (vt) {
       (mapContainers[m[1]] = mapContainers[m[1]] || {})[m[2]] = true;
+      valueTypes[m[1]] = vt[1];
     }
   });
 
@@ -481,21 +484,26 @@ function buildKeyIndex() {
     });
   });
 
-  PREFIXES = Object.keys(byPrefix).sort().map(function (prefix) {
-    return { prefix: prefix, container: mapContainers[prefix] || {}, keys: byPrefix[prefix].sort(function (a, b) { return a.name.localeCompare(b.name); }) };
+  // a prefix with only "modules" (brick-modules.jpa -> JpaProperties) has no parent keys of its own
+  PREFIXES = Object.keys(mapContainers).sort().map(function (prefix) {
+    var keys = (byPrefix[prefix] || []).sort(function (a, b) { return a.name.localeCompare(b.name); });
+    var itemKeys = keysOfType(valueTypes[prefix]);
+    // no metadata for the value type: fall back to the parent level keys
+    if (!itemKeys.length) itemKeys = keys.filter(function (k) { return !STRUCTURAL[k.name]; });
+    return { prefix: prefix, container: mapContainers[prefix] || {}, keys: keys, itemKeys: itemKeys };
   });
 
   KEY_INDEX = [];
   PREFIXES.forEach(function (p) {
     p.keys.forEach(function (k) {
+      if (isParentKey(k)) return;          // "<prefix>.parent" duplicates the plain parent keys
       KEY_INDEX.push(cand(p.prefix + "." + k.name, k, "parent", p.prefix, k.name));
     });
     if (p.container.groups) {
       var groups = Object.keys(MODULE_GROUPS);
       if (!groups.length) groups = ["<group>"];
       groups.forEach(function (g) {
-        p.keys.forEach(function (k) {
-          if (STRUCTURAL[k.name]) return;      // parent/modules/groups only exist at the top level
+        p.itemKeys.forEach(function (k) {
           KEY_INDEX.push(cand(p.prefix + ".groups." + g + "." + k.name, k, "group", p.prefix, k.name, g));
         });
       });
@@ -503,13 +511,52 @@ function buildKeyIndex() {
     if (p.container.modules) {
       var mods = MODULE_NAMES.length ? MODULE_NAMES : ["<module>"];
       mods.forEach(function (m) {
-        p.keys.forEach(function (k) {
-          if (STRUCTURAL[k.name]) return;
+        p.itemKeys.forEach(function (k) {
           KEY_INDEX.push(cand(p.prefix + ".modules." + m + "." + k.name, k, "module", p.prefix, k.name, m));
         });
       });
     }
   });
+}
+
+/* A module/group entry is the map value type - the same class "parent" uses - so its
+   keys are that class's own properties, wherever the class is bound ("spring.jpa" for
+   JpaProperties), plus its nested objects. Keys of the Module/Group/Base classes
+   sharing the prefix (module-name-set, resolve-type...) do not belong there. */
+function keysOfType(type) {
+  if (!type) return [];
+  var roots = [];               // [{ name, type, base }]: where the type and its nested objects live
+  META.groups.forEach(function (g) { if (g.type === type) roots.push({ name: g.name, type: g.type, base: g.name }); });
+  for (var i = 0; i < roots.length; i++) {
+    var r = roots[i];
+    META.groups.forEach(function (g) {
+      if (g.sourceType !== r.type || g.name.indexOf(r.name + ".") !== 0) return;
+      if (roots.some(function (x) { return x.name === g.name && x.base === r.base; })) return;
+      roots.push({ name: g.name, type: g.type, base: r.base });
+    });
+  }
+  var seen = {}, out = [];
+  META.properties.forEach(function (p) {
+    // one class can be bound at nested prefixes ("...resolve-handler" and
+    // "...resolve-handler.cookie"): the most specific root owns the key
+    var owner = null;
+    roots.forEach(function (r) {
+      if (p.sourceType !== r.type || p.name.indexOf(r.name + ".") !== 0) return;
+      if (!owner || r.name.length > owner.name.length) owner = r;
+    });
+    if (!owner) return;
+    var suffix = p.name.slice(owner.base.length + 1);
+    if (seen[suffix] || STRUCTURAL[suffix]) return;
+    seen[suffix] = true;
+    out.push({ name: suffix, type: p.type || "", description: p.description || "", defaultValue: p.defaultValue });
+  });
+  return out.sort(function (a, b) { return a.name.localeCompare(b.name); });
+}
+
+// "<prefix>.parent" (and a nested "x.parent") is the same values as the plain keys,
+// so completion offers only the plain form
+function isParentKey(k) {
+  return (k.name === "parent" || /\.parent$/.test(k.name)) && /^(?!java\.)[a-z][\w.]*\.[A-Z]/.test(k.type || "");
 }
 
 function cand(full, k, level, prefix, suffix, target) {
@@ -556,11 +603,12 @@ function classify(key) {
     var gm = /^groups\.([^.]+)\.(.+)$/.exec(rest);
     if (mm) { level = "module"; target = mm[1]; rest = mm[2]; }
     else if (gm) { level = "group"; target = gm[1]; rest = gm[2]; }
-    var known = p.keys.filter(function (k) { return k.name === rest; })[0];
+    var keys = level === "parent" ? p.keys : p.itemKeys;
+    var known = keys.filter(function (k) { return k.name === rest; })[0];
     // a Map-valued key such as "properties.foo" is open ended: match on its head
     if (!known) {
       // "properties.foo" (Map) and "parent.resolve-type" (nested object) are both open ended
-      known = p.keys.filter(function (k) { return rest.indexOf(k.name + ".") === 0; })
+      known = keys.filter(function (k) { return rest.indexOf(k.name + ".") === 0; })
                     .sort(function (a, b) { return b.name.length - a.name.length; })[0];
     }
     return { prefix: p.prefix, level: level, target: target, suffix: rest, meta: known || null, container: p.container };
@@ -937,8 +985,7 @@ function computeSuggestions(q) {
       if (afterName) {
         var kind2 = afterName[1], target = afterName[2], tail = afterName[3].toLowerCase();
         var level = kind2 === "modules" ? "module" : "group";
-        p.keys.forEach(function (k) {
-          if (STRUCTURAL[k.name]) return;                       // parent/modules/groups: top level only
+        p.itemKeys.forEach(function (k) {
           if (tail && k.name.toLowerCase().indexOf(tail) === -1) return;
           out.push(cand(p.prefix + "." + kind2 + "." + target + "." + k.name, k, level, p.prefix, k.name, target));
         });
@@ -953,6 +1000,7 @@ function computeSuggestions(q) {
         out.push({ name: p.prefix + "." + c + ".", type: "(" + c + ")", description: c === "modules" ? "모듈별 설정" : "그룹별 설정", partial: true });
       });
       p.keys.forEach(function (k) {
+        if (isParentKey(k)) return;
         if (tail2 && k.name.toLowerCase().indexOf(tail2) === -1) return;
         out.push(cand(p.prefix + "." + k.name, k, "parent", p.prefix, k.name));
       });
@@ -969,6 +1017,7 @@ function computeSuggestions(q) {
   if (!out.length && lower) {
     PREFIXES.forEach(function (p) {
       p.keys.forEach(function (k) {
+        if (isParentKey(k)) return;
         var full = p.prefix + "." + k.name;
         if (full.toLowerCase().indexOf(lower) !== -1) out.push(cand(full, k, "parent", p.prefix, k.name));
       });

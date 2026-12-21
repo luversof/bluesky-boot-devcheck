@@ -5,6 +5,7 @@ import java.util.Arrays;
 import java.util.List;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.web.util.pattern.PathPatternParser;
 
 @ConfigurationProperties(prefix = "bluesky-boot.dev-check")
 public class DevCheckProperties {
@@ -50,10 +51,10 @@ public class DevCheckProperties {
   }
 
   public void setPathPrefixes(String[] pathPrefixes) {
-    // 매핑에는 늘 "/" 가 붙으므로 빠뜨려도 같은 값이 되게 한다
+    // 매핑과 같은 규칙으로 맨 앞 "/" 를 채운다 - 빠뜨려도 같은 값이 된다
     this.pathPrefixes =
         Arrays.stream(pathPrefixes)
-            .map(prefix -> prefix.startsWith("/") ? prefix : "/" + prefix)
+            .map(PathPatternParser.defaultInstance::initFullPathPattern)
             .toArray(String[]::new);
   }
 }

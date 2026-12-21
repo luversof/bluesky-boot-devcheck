@@ -382,7 +382,10 @@ function devCheckSearch() {
 // the hash goes into the box before the first search: an empty search clears the hash
 function devCheckSearchWithHash() {
   if (location.hash !== "") {
-    document.getElementById("devCheckSearchInput").value = decodeURIComponent(location.hash.substring(1));
+    var hash = location.hash.substring(1);
+    // a hand-edited "#50%" is not valid encoding - search for it as written instead of failing
+    try { hash = decodeURIComponent(hash); } catch (e) { /* keep as written */ }
+    document.getElementById("devCheckSearchInput").value = hash;
   }
   devCheckSearch();
 }

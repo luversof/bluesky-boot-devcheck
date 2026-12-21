@@ -121,6 +121,46 @@ class DevCheckCoreAutoServletConfigurationTests {
   }
 
   @Test
+  @SuppressWarnings("unchecked")
+  void secretsStayMaskedBehindPlaceholdersAndOtherSpellings() {
+    this.contextRunner
+        .withPropertyValues(
+            "app.db-password=hunter2",
+            "app.direct=${app.db-password}",
+            "app.indirect=${app.direct}",
+            "app.with-default=${other.password:fallback9}",
+            "app.loop=${app.loop}",
+            "app.accessKey=AKIA9",
+            "app.api_key=ak9",
+            "encrypt.key=symmetric9")
+        .run(context -> {
+          var controller = context.getBean(DevCheckConfigurationMetadataController.class);
+
+          var properties =
+              (java.util.List<java.util.Map<String, Object>>)
+                  controller
+                      .applicationProperties(java.util.List.of("app", "encrypt"))
+                      .get("properties");
+
+          assertThat(properties).hasSize(8);
+          assertThat(properties.toString())
+              .contains("value=${app.db-password}", "value=${other.password:****}")
+              .doesNotContain("hunter2", "fallback9", "AKIA9", "ak9", "symmetric9");
+        });
+  }
+
+  @Test
+  void pathPrefixWithoutLeadingSlashWorks() {
+    this.contextRunner
+        .withPropertyValues("bluesky-boot.dev-check.path-prefixes=_check")
+        .run(context ->
+            MockMvcBuilders.webAppContextSetup(context)
+                .build()
+                .perform(get("/_check/index"))
+                .andExpect(status().isOk()));
+  }
+
+  @Test
   void configurationMetadataIsMappedUnderCheckPrefix() {
     this.contextRunner.run(context -> {
       var patterns =
@@ -133,7 +173,7 @@ class DevCheckCoreAutoServletConfigurationTests {
   }
 
   @Test
-  void pagesLoadTheSharedFavoritesScriptUnderThePrefix() {
+  void pagesLoadTheSharedScriptsUnderThePrefix() {
     this.contextRunner.run(context -> {
       var mockMvc = MockMvcBuilders.webAppContextSetup(context).build();
       // 화면은 상대 경로 favorites.js 로 불러온다 - 브라우저처럼 Accept */* 로 요청
@@ -145,6 +185,16 @@ class DevCheckCoreAutoServletConfigurationTests {
           .perform(get("/_check/util").accept(MediaType.TEXT_HTML))
           .andExpect(status().isOk())
           .andExpect(content().string(containsString("<script src=\"favorites.js\"></script>")));
+      mockMvc
+          .perform(get("/_check/json.js").accept(MediaType.ALL))
+          .andExpect(status().isOk())
+          .andExpect(content().contentType("text/javascript"));
+      for (var page : java.util.List.of("jsonView", "propertiesView")) {
+        mockMvc
+            .perform(get("/_check/" + page).accept(MediaType.TEXT_HTML))
+            .andExpect(status().isOk())
+            .andExpect(content().string(containsString("<script src=\"json.js\"></script>")));
+      }
     });
   }
 

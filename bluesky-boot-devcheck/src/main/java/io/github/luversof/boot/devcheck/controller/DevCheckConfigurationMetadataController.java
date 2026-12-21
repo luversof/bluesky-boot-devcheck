@@ -3,9 +3,11 @@ package io.github.luversof.boot.devcheck.controller;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -50,17 +52,16 @@ public class DevCheckConfigurationMetadataController {
     "classpath*:META-INF/additional-spring-configuration-metadata.json"
   };
 
-  /** Property names that look like a secret are reported masked. */
+  /** Property names that look like a secret are reported masked. Compared without - and _. */
   private static final String[] SECRET_HINTS = {
     "password",
     "secret",
     "token",
     "credential",
-    "api-key",
     "apikey",
-    "access-key",
-    "private-key",
+    "accesskey",
     "privatekey",
+    "signingkey",
     "passphrase"
   };
 
@@ -69,6 +70,12 @@ public class DevCheckConfigurationMetadataController {
 
   /** A password given as a URL parameter: {@code ?password=...}, {@code ;password=...}. */
   private static final Pattern PARAM_PASSWORD = Pattern.compile("(?i)((?:password|pwd)=)[^&;\\s]+");
+
+  /** The name in {@code ${name}} or {@code ${name:default}}. */
+  private static final Pattern PLACEHOLDER = Pattern.compile("\\$\\{([^${}:]+)");
+
+  /** The default in {@code ${name:default}}. */
+  private static final Pattern PLACEHOLDER_DEFAULT = Pattern.compile("(\\$\\{[^${}:]+:)[^${}]+");
 
   private final ConfigurableEnvironment environment;
 
@@ -166,12 +173,19 @@ public class DevCheckConfigurationMetadataController {
     }
 
     var secret = isSecret(name);
+    var value = Objects.toString(raw, null);
+    var refersToSecret = refersToSecret(value, new HashSet<>());
+    if (refersToSecret) {
+      value = PLACEHOLDER_DEFAULT.matcher(value).replaceAll("$1****");
+    }
     var entry = new LinkedHashMap<String, Object>();
     entry.put("name", name);
     // as written in the file: placeholders and expressions are left untouched
-    entry.put("value", secret ? "****" : maskUrlPassword(Objects.toString(raw, null)));
+    entry.put("value", secret ? "****" : maskUrlPassword(value));
     // what the application ends up using once placeholders are resolved
-    entry.put("resolvedValue", secret ? "****" : maskUrlPassword(resolveProperty(name)));
+    entry.put(
+        "resolvedValue",
+        secret || refersToSecret ? "****" : maskUrlPassword(resolveProperty(name)));
     entry.put("source", propertySource.getName());
     entry.put("kind", sourceKind(propertySource.getName()));
     properties.add(entry);
@@ -224,8 +238,34 @@ public class DevCheckConfigurationMetadataController {
     return PARAM_PASSWORD.matcher(masked).replaceAll("$1****");
   }
 
+  /** Whether resolving the value pulls in a secret property, directly or through others. */
+  private boolean refersToSecret(String value, Set<String> visited) {
+    if (value == null) {
+      return false;
+    }
+    return PLACEHOLDER
+        .matcher(value)
+        .results()
+        .map(match -> match.group(1).trim())
+        .filter(visited::add)
+        .anyMatch(name -> isSecret(name) || refersToSecret(rawValue(name), visited));
+  }
+
+  private String rawValue(String name) {
+    for (PropertySource<?> propertySource : environment.getPropertySources()) {
+      var raw = propertySource.getProperty(name);
+      if (raw != null) {
+        return raw.toString();
+      }
+    }
+    return null;
+  }
+
   private boolean isSecret(String name) {
-    var lower = name.toLowerCase();
+    var lower = name.toLowerCase(Locale.ROOT).replaceAll("[-_]", "");
+    if (lower.equals("encrypt.key")) { // spring cloud config 의 대칭 키
+      return true;
+    }
     for (String hint : SECRET_HINTS) {
       if (lower.contains(hint)) {
         return true;

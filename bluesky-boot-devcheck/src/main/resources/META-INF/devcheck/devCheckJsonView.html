@@ -217,6 +217,7 @@ table.jv-tbl td.jv-col-mod.jv-child.jv-last::before { content: "└"; }
 </div>
 <div id="jvToast" class="jv-toast"></div>
 
+<script src="json.js"></script>
 <script>
 /* The tree is kept as a plain data model and only the rows currently scrolled
    into view are turned into DOM elements. Large payloads (100k+ nodes) stay
@@ -243,6 +244,7 @@ var SCOPE_EXPAND_MODE = false;   // "A > B": show all of every A that contains a
 function typeOf(v) {
   if (v === null) return "null";
   if (Array.isArray(v)) return "array";
+  if (typeof v === "bigint") return "number";
   return typeof v;
 }
 function showMessage(msg, isError) {
@@ -298,11 +300,11 @@ async function load(url) {
     var text = await res.text();
     if (!res.ok) { showMessage("요청 실패 (HTTP " + res.status + ")\n\n" + text, true); return; }
     var data;
-    try { data = JSON.parse(text); }
+    try { data = parseJson(text); }
     catch (e) { showMessage("응답이 JSON 형식이 아닙니다.\n\n" + text, true); return; }
     hideMessage();
     __data = data;
-    __rawText = JSON.stringify(data, null, 2);
+    __rawText = toJson(data, 2);
     __rawRendered = false;
     document.getElementById("jvRawSummary").textContent = __rawText.length.toLocaleString() + " chars";
     buildModel();
@@ -317,6 +319,10 @@ async function load(url) {
 function clearTree() {
   __roots = []; __containers = []; __rows = []; __nodeCount = 0; __selected = null;
   __renderedStart = -1; __renderedEnd = -1;
+  // the raw tab must not keep the previous response when the next request fails
+  __data = null; __rawText = ""; __rawRendered = false;
+  document.getElementById("jvRaw").textContent = "";
+  document.getElementById("jvRawSummary").textContent = "";
   document.getElementById("jvRows").innerHTML = "";
   document.getElementById("jvSpacer").style.height = "0px";
   document.getElementById("jvPathbar").classList.remove("show");
@@ -738,29 +744,12 @@ function detectBeans(data) {
   return beans;
 }
 
-// value -> flat map of "a.b.c" -> display string
-function flatten(value, prefix, depth, out) {
-  out = out || {};
-  if (value === null || typeof value !== "object") {
-    out[prefix] = value === null ? "null" : String(value);
-    return out;
-  }
-  if (Array.isArray(value)) { out[prefix] = JSON.stringify(value); return out; }
-  var keys = Object.keys(value);
-  if (!keys.length) { out[prefix] = "{}"; return out; }
-  if (depth <= 0) { out[prefix] = JSON.stringify(value); return out; }
-  keys.forEach(function (k) {
-    flatten(value[k], prefix ? prefix + "." + k : k, depth - 1, out);
-  });
-  return out;
-}
-
 function buildBean(name, obj, mapKey, kind) {
   var entries = obj[mapKey] || {};
-  var parentFlat = obj.parent ? flatten(obj.parent, "", FLAT_DEPTH) : {};
+  var parentFlat = obj.parent ? flattenJson(obj.parent, "", FLAT_DEPTH) : {};
   var rowNames = Object.keys(entries).sort();
   var rows = rowNames.map(function (m) {
-    return { name: m, flat: flatten(entries[m], "", FLAT_DEPTH) };
+    return { name: m, flat: flattenJson(entries[m], "", FLAT_DEPTH) };
   });
   var seen = {}, columns = [];
   function collect(flat) {

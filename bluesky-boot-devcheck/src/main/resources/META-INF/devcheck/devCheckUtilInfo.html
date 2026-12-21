@@ -93,10 +93,6 @@ var FAV_CONTAINER_SELECTOR = '.util-container';
 function createGroupElement(group) {
   var container = document.createElement('div');
   container.className = 'util-group';
-  container.dataset.search = (
-    (group.utilName || '') + ' ' +
-    (group.methods || []).map(function(m){ return (m.method||'') + ' ' + (m.description||''); }).join(' ')
-  ).toLowerCase();
 
   // header
   var header = document.createElement('div');
@@ -152,7 +148,7 @@ function createGroupElement(group) {
 
     var sig = document.createElement('span');
     sig.className = 'method-sig';
-    sig.textContent = mi.method || '';
+    sig.textContent = mi.method + '(' + mi.parameterList.join(', ') + ') : ' + mi.returnType;
 
     lineWrap.appendChild(favBtn);
     lineWrap.appendChild(sig);
@@ -187,7 +183,6 @@ function displayDevCheckUtilInfoList(list) {
     var group = { utilName: item.methodName, methods: item.methodInfoList };
     listEl.appendChild(createGroupElement(group));
   });
-  devCheckSearch();
 }
 
 function devCheckSearch() {
@@ -275,11 +270,12 @@ function updateExpandAllBtn() {
   btn.textContent = allOpen ? "\u25bc 모두 접기" : "\u25b6 모두 펼치기";
 }
 
+// the hash goes into the box before the first search: an empty search clears the hash
 function devCheckSearchWithHash() {
   if (location.hash !== "") {
     document.getElementById("devCheckSearchInput").value = decodeURIComponent(location.hash.substring(1));
-    devCheckSearch();
   }
+  devCheckSearch();
 }
 
 window.onload = async function() {

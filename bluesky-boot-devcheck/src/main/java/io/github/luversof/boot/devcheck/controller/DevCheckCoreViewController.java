@@ -43,6 +43,13 @@ public class DevCheckCoreViewController {
         "META-INF/devcheck/devCheckFavorites.js", MediaType.parseMediaType(TEXT_JAVASCRIPT));
   }
 
+  /** jsonView·propertiesView 화면이 함께 쓰는 JSON 스크립트. */
+  @GetMapping(value = "/json.js", produces = TEXT_JAVASCRIPT)
+  public ResponseEntity<Resource> json() {
+    return forwardToStaticResource(
+        "META-INF/devcheck/devCheckJson.js", MediaType.parseMediaType(TEXT_JAVASCRIPT));
+  }
+
   private ResponseEntity<Resource> forwardToStaticResource(String resourcePath) {
     return forwardToStaticResource(resourcePath, MediaType.TEXT_HTML);
   }

@@ -1,6 +1,7 @@
 package io.github.luversof.boot.devcheck;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -49,6 +50,10 @@ public class DevCheckProperties {
   }
 
   public void setPathPrefixes(String[] pathPrefixes) {
-    this.pathPrefixes = pathPrefixes;
+    // 매핑에는 늘 "/" 가 붙으므로 빠뜨려도 같은 값이 되게 한다
+    this.pathPrefixes =
+        Arrays.stream(pathPrefixes)
+            .map(prefix -> prefix.startsWith("/") ? prefix : "/" + prefix)
+            .toArray(String[]::new);
   }
 }

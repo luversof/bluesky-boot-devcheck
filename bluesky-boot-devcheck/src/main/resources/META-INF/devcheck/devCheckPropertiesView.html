@@ -164,6 +164,7 @@ table.pv-tbl tr.pv-parent-row td.pv-target { font-weight: bold; }
   <div id="pvToast" class="pv-toast"></div>
 </div>
 
+<script src="json.js"></script>
 <script>
 /* Properties viewer.
    Left  : an editor with completion driven by the real spring-configuration-metadata.
@@ -382,17 +383,6 @@ function prefixFromBeanName(name) {
   return null;                 // explicitly named bean: prefix cannot be derived
 }
 
-function flattenValues(value, prefix, depth, out) {
-  out = out || {};
-  if (value === null || typeof value !== "object") { out[prefix] = value === null ? "null" : String(value); return out; }
-  if (Array.isArray(value)) { out[prefix] = JSON.stringify(value); return out; }
-  var keys = Object.keys(value);
-  if (!keys.length) { out[prefix] = "{}"; return out; }
-  if (depth <= 0) { out[prefix] = JSON.stringify(value); return out; }
-  keys.forEach(function (k) { flattenValues(value[k], prefix ? prefix + "." + k : k, depth - 1, out); });
-  return out;
-}
-
 // metadata uses kebab-case, the JSON payload uses camelCase
 function toKebab(s) { return s.replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase(); }
 function kebabPath(path) { return path.split(".").map(toKebab).join("."); }
@@ -404,7 +394,7 @@ async function loadBaseline() {
     try {
       var res = await fetch(url, { headers: { Accept: "application/json" } });
       if (!res.ok) continue;
-      var data = await res.json();
+      var data = parseJson(await res.text());
       if (!data || typeof data !== "object") continue;
       var used = false;
       Object.keys(data).forEach(function (beanName) {
@@ -417,9 +407,9 @@ async function loadBaseline() {
         if (!prefix) return;                       // cannot line it up with metadata
         // module and group beans share a prefix, so they must not overwrite each other
         var rec = BASELINE[prefix] || { beanName: beanName, parent: {}, modules: {}, groups: {} };
-        if (bean.parent && !Object.keys(rec.parent).length) rec.parent = kebabKeys(flattenValues(bean.parent, "", 4));
+        if (bean.parent && !Object.keys(rec.parent).length) rec.parent = kebabKeys(flattenJson(bean.parent, "", 4));
         Object.keys(entries).forEach(function (m) {
-          (isGroups ? rec.groups : rec.modules)[m] = kebabKeys(flattenValues(entries[m], "", 4));
+          (isGroups ? rec.groups : rec.modules)[m] = kebabKeys(flattenJson(entries[m], "", 4));
         });
         BASELINE[prefix] = rec;
         used = true;
@@ -835,17 +825,25 @@ function renderResult(lines) {
   entries.forEach(function (e) { touched[e.c.prefix] = true; });
   var hiddenPrefixes = 0;
 
+  // values the app computed, for the keys no input line already covers
+  var covered = new Set(rows.map(function (r) { return r.module + "|" + r.prefix + "|" + r.suffix; }));
+  function addBaselineRows(moduleName, prefix) {
+    var b = baselineFor(prefix, moduleName);
+    if (!b) return;
+    Object.keys(b.values).forEach(function (suffix) {
+      var id = moduleName + "|" + prefix + "|" + suffix;
+      if (covered.has(id)) return;
+      covered.add(id);
+      rows.push({ module: moduleName, group: effectiveGroupOf(moduleName), prefix: prefix,
+                  suffix: suffix, winner: null, all: [], inherited: b.inherited });
+    });
+  }
+
   if (onlyAffected) {
     newModules.forEach(function (moduleName) {
       Object.keys(BASELINE).forEach(function (prefix) {
         if (!touched[prefix]) { hiddenPrefixes++; return; }
-        var b = baselineFor(prefix, moduleName);
-        if (!b) return;
-        Object.keys(b.values).forEach(function (suffix) {
-          var exists = rows.some(function (r) { return !r.parentRow && r.module === moduleName && r.prefix === prefix && r.suffix === suffix; });
-          if (!exists) rows.push({ module: moduleName, group: effectiveGroupOf(moduleName), prefix: prefix,
-                                   suffix: suffix, winner: null, all: [], inherited: b.inherited });
-        });
+        addBaselineRows(moduleName, prefix);
       });
     });
   }
@@ -859,15 +857,7 @@ function renderResult(lines) {
     });
     // 2) every target module - declared ones are created too, inheriting parent
     targets.forEach(function (moduleName) {
-      Object.keys(BASELINE).forEach(function (prefix) {
-        var b = baselineFor(prefix, moduleName);
-        if (!b) return;
-        Object.keys(b.values).forEach(function (suffix) {
-          var exists = rows.some(function (r) { return !r.parentRow && r.module === moduleName && r.prefix === prefix && r.suffix === suffix; });
-          if (!exists) rows.push({ module: moduleName, group: effectiveGroupOf(moduleName), prefix: prefix,
-                                   suffix: suffix, winner: null, all: [], inherited: b.inherited });
-        });
-      });
+      Object.keys(BASELINE).forEach(function (prefix) { addBaselineRows(moduleName, prefix); });
     });
   }
 
@@ -1381,6 +1371,21 @@ function appSourceComment(name) {
   return hit ? "# --- " + hit.source + " ---" : null;
 }
 
+// One "key=value" line that Spring can bind, a comment when the value has to be filled in
+// by hand, or null when there is nothing to set. json: value came from flattenJson.
+function copyLine(key, value, json) {
+  var line = key + "=" + value;
+  if (String(value).indexOf("****") !== -1) return "# (직접 입력 - 가려진 값) " + line;
+  if (!json || !/^[\[{]/.test(value)) return line;
+  var parsed;
+  try { parsed = parseJson(value); } catch (e) { return line; }    // plain text that starts with a bracket
+  if (!Object.keys(parsed).length) return null;
+  var simple = Array.isArray(parsed) && parsed.every(function (v) {
+    return v !== null && typeof v !== "object" && String(v).indexOf(",") === -1;
+  });
+  return simple ? key + "=" + parsed.join(",") : "# (직접 입력 - 목록·객체) " + line;
+}
+
 function copyModule() {
   var src = document.getElementById("pvCopySource").value;
   var dst = document.getElementById("pvCopyTarget").value.trim();
@@ -1401,8 +1406,9 @@ function copyModule() {
       Object.keys(b.values).sort().forEach(function (suffix) {
         var v = b.values[suffix];
         if (v === undefined || v === null || v === "null") return;   // nothing to set
-        generated.push({ line: prefix + ".modules." + dst + "." + suffix + "=" + v,
-                         from: appSourceComment(prefix + ".modules." + src + "." + suffix) });
+        var line = copyLine(prefix + ".modules." + dst + "." + suffix, v, true);
+        if (line === null) return;
+        generated.push({ line: line, from: appSourceComment(prefix + ".modules." + src + "." + suffix) });
       });
     });
   } else {
@@ -1412,7 +1418,7 @@ function copyModule() {
     function put(prefix, suffix, value, from) {
       var id = prefix + "|" + suffix;
       if (order.indexOf(id) === -1) order.push(id);
-      byKey[id] = { line: prefix + ".modules." + dst + "." + suffix + "=" + value, from: from };
+      byKey[id] = { line: copyLine(prefix + ".modules." + dst + "." + suffix, value), from: from };
     }
 
     (APP_PROPERTIES || []).forEach(function (entry) {
@@ -1459,9 +1465,10 @@ function copyModule() {
     out.push("# (확인) " + dst + " 은(는) module-name-set 등에 선언되어야 생성됩니다");
   }
 
+  var manual = generated.filter(function (g) { return g.line.charAt(0) === "#"; }).length;
   copyTextToClipboard(out.join("\n"), function (ok) {
     toastMsg(ok
-      ? generated.length + "개 항목을 클립보드에 복사했습니다." + (needsDeclare ? " (모듈 선언 필요)" : "")
+      ? generated.length + "개 항목을 클립보드에 복사했습니다." + (manual ? " (직접 입력할 항목 " + manual + "개)" : "") + (needsDeclare ? " (모듈 선언 필요)" : "")
       : "클립보드 복사에 실패했습니다.");
   });
 }

@@ -15,27 +15,6 @@ function readAllFavorites(){
     if(!raw) return { controllers: [], utils: [] };
     var parsed = JSON.parse(raw);
     if(Array.isArray(parsed)) parsed = { controllers: parsed, utils: [] }; // legacy -> normalize
-    // sanitize labels: remove any leading emoji that may have been stored accidentally
-    try{
-      var sanitize = function(list){
-        (list||[]).forEach(function(i){
-          if(!i) return;
-          if(i.label && typeof i.label === 'string'){
-            var lead = extractLeadingEmoji(i.label);
-            if(lead) i.label = (i.label.replace(lead,'')||'').trim();
-            else i.label = (i.label||'').toString().trim();
-          } else {
-            // no label stored -> derive from id to ensure visible text
-            var derived = computeFavoriteText(i);
-            if(derived) i.label = derived;
-          }
-        });
-      };
-      sanitize(parsed.controllers || []);
-      sanitize(parsed.utils || []);
-      // persist sanitized back
-      try{ localStorage.setItem(DEVCHK_FAV_KEY, JSON.stringify(parsed)); }catch(e){}
-    }catch(e){}
     return { controllers: parsed.controllers || [], utils: parsed.utils || [] };
   }catch(e){ return { controllers: [], utils: [] }; }
 }
@@ -81,19 +60,12 @@ function exportFavorites(){
 }
 
 // Favorites runtime helpers
-function isFavorited(id){
-  return getFavoritesFromStorage().some(function(i){ return i.id === id; });
-}
-
 function toggleFavorite(id, meta, scope){
   if(!scope) scope = PAGE_FAV_SCOPE;
   var list = getFavoritesFromStorage(scope);
   var idx = list.findIndex(function(i){ return i.id === id; });
   if(idx === -1){
-    // ensure label is filled (prefer method name derived from id)
-    var derived = computeFavoriteText(Object.assign({ id: id }, meta || {}));
-    var labelToUse = (meta && meta.label) ? meta.label : (derived || id);
-    list.push(Object.assign({ id: id, label: labelToUse, origin: location.hostname, createdAt: new Date().toISOString(), scope: scope }, meta || {}));
+    list.push(Object.assign({ id: id, label: computeFavoriteText({ id: id }), origin: location.hostname, createdAt: new Date().toISOString(), scope: scope }, meta || {}));
   } else {
     list.splice(idx, 1);
   }
@@ -101,42 +73,10 @@ function toggleFavorite(id, meta, scope){
   applyFavoritesUI(scope);
 }
 
-function extractLeadingEmoji(text){
-  if(!text) return '';
-  try{
-    var m = text.match(/^\p{Emoji_Presentation}+/u);
-    if(m) return m[0];
-    m = text.match(/^\p{Emoji}+/u);
-    if(m) return m[0];
-  }catch(e){}
-  var m2 = text.match(/^[\u231A-\u231B\u23E9-\u23F3\u25AA-\u25AB\u25B6\u25C0\u2600-\u26FF\u2700-\u27BF\u1F300-\u1F6FF\u1F900-\u1F9FF]+/);
-  return m2 ? m2[0] : '';
-}
-
-// compute a clean method name for display: prefer id (::method) then fallback to label
+// method name to show: the id is "<bean or util>::<method>"
 function computeFavoriteText(item){
-  if(!item) return '';
-  try{
-    // prefer deriving from id to guarantee method-only result
-    if(item.id && typeof item.id === 'string'){
-      var idStr = item.id.toString().trim();
-      if(idStr.indexOf('::') !== -1){
-        var method = idStr.split('::').pop();
-        method = (method || '').toString().trim();
-        var lead = extractLeadingEmoji(method);
-        if(lead) method = method.replace(lead,'').trim();
-        return method || '';
-      }
-    }
-    // fallback to label
-    if(item.label && typeof item.label === 'string'){
-      var lbl = item.label.toString().trim();
-      var lead2 = extractLeadingEmoji(lbl);
-      if(lead2) lbl = lbl.replace(lead2,'').trim();
-      return lbl || '';
-    }
-  }catch(e){}
-  return '';
+  var id = item.id || '';
+  return id.indexOf('::') !== -1 ? id.split('::').pop() : (item.label || id);
 }
 
 function renderFavoritesBar(){
@@ -162,36 +102,22 @@ function renderFavoritesBar(){
 
     var labelBtn = document.createElement('button');
     labelBtn.className = 'expand-all-btn fav-label';
-    // normalize emoji: prefer method-row emoji, fallback to label-leading emoji, ensure only emoji chars
-    // always show a single star icon; compute a clean label (method name only)
-    var emoji = '★';
-    // compute method name robustly (prefer id-derived method name)
     var text = computeFavoriteText(item);
-    if(!text && item && item.id){
-      try{ text = (item.id||'').toString().split('::').pop().toString().trim(); }catch(e){ text = '';} 
-    }
-    if(!text) text = (item.label || '') .toString().trim();
     // create star and text spans explicitly to avoid innerHTML issues
     var starSpan = document.createElement('span');
     starSpan.className = 'fav-star';
-    starSpan.textContent = emoji;
+    starSpan.textContent = '★';
     var textSpan = document.createElement('span');
     textSpan.className = 'fav-text';
     textSpan.textContent = text;
-    // expose the computed method name for debugging and easier inspection
-    labelBtn.setAttribute('data-fav-text', text);
-    itemEl.setAttribute('data-fav-text', text);
-    // ensure button title shows only method name (not full id)
-    labelBtn.title = text || (item.id ? (item.id||'').toString().split('::').pop().trim() : '');
     // append star icon first, then the method name
     labelBtn.appendChild(starSpan);
     labelBtn.appendChild(textSpan);
-    // set button title to the clean method name (not the full id)
-    labelBtn.title = text || item.id || '';
+    labelBtn.title = text;
     labelBtn.addEventListener('click', function(e){
       if(FAV_EDIT_MODE) return; // no-op in edit mode
       var input = document.getElementById('devCheckSearchInput');
-      if(input){ input.value = text || ''; devCheckSearch(); }
+      if(input){ input.value = text; devCheckSearch(); }
     });
     itemEl.appendChild(labelBtn);
       if(FAV_EDIT_MODE){

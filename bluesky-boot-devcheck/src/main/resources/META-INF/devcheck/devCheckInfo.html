@@ -135,12 +135,6 @@ function createGroupElement(group) {
   /* ── outer 컨테이너 ── */
   var container = document.createElement("div");
   container.className = "devcheck-group";
-  container.dataset.search = (
-    group.beanName + " " +
-    group.methods.map(function(m) {
-      return (m.method || "") + " " + (m.description || "") + " " + m.urls.join(" ");
-    }).join(" ")
-  ).toLowerCase();
 
   /* ── Controller 헤더 행 ── */
   var header = document.createElement("div");
@@ -316,8 +310,7 @@ function displayDevCheckInfoList(devCheckInfoList) {
   groups.forEach(function(group) {
     listEl.appendChild(createGroupElement(group));
   });
-  // summary 및 초기 상태는 devCheckSearch()가 담당
-  devCheckSearch();
+  // summary 및 초기 상태는 이어서 부르는 devCheckSearchWithHash()가 담당
 }
 
 function devCheckSearch() {
@@ -386,11 +379,12 @@ function devCheckSearch() {
   updateExpandAllBtn();
 }
 
+// the hash goes into the box before the first search: an empty search clears the hash
 function devCheckSearchWithHash() {
   if (location.hash !== "") {
     document.getElementById("devCheckSearchInput").value = decodeURIComponent(location.hash.substring(1));
-    devCheckSearch();
   }
+  devCheckSearch();
 }
 
 window.onload = async function() {

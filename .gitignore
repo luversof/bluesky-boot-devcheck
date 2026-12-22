@@ -240,3 +240,6 @@ buildNumber.properties
 # Claude Code 관련 파일 및 디렉토리
 .claude/
 claude_session/
+
+# Git Bash(msys) 크래시 덤프
+*.stackdump

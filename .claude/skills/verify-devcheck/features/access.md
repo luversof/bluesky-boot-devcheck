@@ -37,4 +37,4 @@ Preconditions: `verify.sh build`. Run `verify.sh stop` between launches. `P` sta
 - Known product gaps (2026-12-23). The recipes above show the first two as FAIL:
   - Pattern: the list shows URLs as `/{somePath}/_check/…`, so each link asks for a value instead of opening, and the Properties Viewer finds no modules. `list` and `favorites` pass.
   - Trailing slash: `/_check` is 404, and `/_check/` redirects to `/_check//index`, which is 404. `/_check/index` and the other features work.
-  - `spring.mvc.servlet.path=/api`: `/api/_check/index` opens, but the redirect from `/api/_check` and the URLs in the list lack `/api`.
+  - `spring.mvc.servlet.path=/api`: `/api/_check/index` opens, but the redirect from `/api/_check` and the URLs in the list lack `/api`, so list links do not work and the Properties Viewer cannot load its metadata. `verify.sh` does not know this argument: open the `/api` address by hand.

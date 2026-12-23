@@ -15,7 +15,7 @@ A URL in the list opens here, in the same window. The response shows as a search
 - `json-param`: a URL with `{id}` asks for a value and sends no request.
 - `json-origin`: an address of another site is refused, and it does not become the "원본 새 탭" link.
 - `json-error`: an HTTP error shows its status, and a response that is not JSON is shown as text.
-- Not driven: "차이나는 열만", column resize, "⊞ 상위 항목 전체", "JSON 복사", expand and collapse, and the help panel.
+- Not driven: "차이나는 열만", column resize, "⊞ 상위 항목 전체", "JSON 복사", "⊟ 매칭만 보기", the bean select and "parent 행" of the table, expand and collapse, and the help panel.
 
 ## How to get to it (user POV)
 
@@ -39,4 +39,6 @@ Preconditions: baseline launch.
   - An address with a broken `q`, such as `&q=50%`, leaves the page empty (`URI malformed`).
   - On the Raw and Table tabs Ctrl+F does nothing: the browser's own find is blocked, and the search box is hidden.
   - A key in quotes, `"name":"apple"`, finds nothing. `name:"apple"` works.
+  - `A >> B` finds nothing when a key above A also contains A: `modules >> alpha` matches, `module >> alpha` does not, because `blueskyCoreModuleProperties` takes the `module`.
+  - Text pasted with the mouse searches only after Enter or another key.
   - With a path pattern prefix list links do not open. See [Switch and path prefix](./access.md).

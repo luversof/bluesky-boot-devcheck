@@ -66,6 +66,13 @@ const features = {
     await raw.close();
 
     await page.fill("#devCheckSearchInput", "");
+    await page.keyboard.type("logView");
+    const [logs] = await Promise.all([page.waitForEvent("popup"), visible(page, ".url-raw").click()]);
+    await logs.waitForLoadState();
+    expect("the log view holds recent log lines", JSON.parse(await logs.innerText("body")).some((l) => l.includes(" INFO ")), true);
+    await logs.close();
+
+    await page.fill("#devCheckSearchInput", "");
     await page.keyboard.type("three urls");
     const urls = visible(page, ".url-item");
     expect("only two URLs show at first", await urls.count(), 2);
@@ -258,19 +265,21 @@ const features = {
     expect("module copy renames the module", /^bluesky-boot\.locale\.modules\.gamma\.enabled-locales=en_US$/m.test(copied), true);
 
     await page.fill("#pvEditor", [
-      "bluesky-boot.core.module-groups.g1=alpha",
+      "bluesky-boot.core.module-groups.g1=alpha,beta",
       "bluesky-boot.locale.enabled-locales=ko_KR",
       "bluesky-boot.locale.groups.g1.enabled-locales=ja_JP",
+      "bluesky-boot.locale.modules.beta.enabled-locales=en_US",
       "bluesky-boot.locale.modules.gamma.enabled-locales=fr_FR",
     ].join("\n"));
     expect("valid lines give no problem", await page.innerText("#pvProblems"), /문제 없음/);
     expect("a group value beats the parent", await row("alpha"), /ja_JP[\s\S]*group:g1/);
+    expect("a module value beats the group", await row("beta"), /en_US[\s\S]*group:g1[\s\S]*module:beta/);
     expect("a typed module is declared", await row("gamma"), /fr_FR[\s\S]*module:gamma/);
     await shot("groups");
     await page.click("#pvEditor");
     await page.keyboard.press("Control+End");
     await page.keyboard.type("\nfoo");
-    expect("a line without a separator is a problem", await page.innerText("#pvProblems"), /L5\s+'=' 또는 ':'/);
+    expect("a line without a separator is a problem", await page.innerText("#pvProblems"), /L6\s+'=' 또는 ':'/);
     await page.click("text=비우기");
     expect("비우기 empties the editor", await editor(), "");
   },

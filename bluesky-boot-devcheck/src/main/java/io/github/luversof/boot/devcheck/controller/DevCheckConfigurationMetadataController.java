@@ -44,6 +44,8 @@ import io.github.luversof.boot.devcheck.annotation.DevCheckDescription;
 @RequestMapping(value = "/devcheck/metadata", produces = MediaType.APPLICATION_JSON_VALUE)
 public class DevCheckConfigurationMetadataController {
 
+  private static final String KIND_SYSTEM = "system";
+
   private static final Logger LOGGER =
       LoggerFactory.getLogger(DevCheckConfigurationMetadataController.class);
 
@@ -133,7 +135,7 @@ public class DevCheckConfigurationMetadataController {
     if (prefix != null && !prefix.isEmpty()) {
       for (PropertySource<?> propertySource : environment.getPropertySources()) {
         if (propertySource instanceof EnumerablePropertySource<?> enumerable) {
-          var system = "system".equals(sourceKind(propertySource.getName()));
+          var system = KIND_SYSTEM.equals(sourceKind(propertySource.getName()));
           collectProperties(enumerable, prefix, system ? seenSystem : seen, properties);
         }
       }
@@ -228,7 +230,7 @@ public class DevCheckConfigurationMetadataController {
         || sourceName.contains("systemEnvironment")
         || sourceName.contains("systemProperties")
         || sourceName.contains("commandLineArgs")) {
-      return "system";
+      return KIND_SYSTEM;
     }
     return "other";
   }

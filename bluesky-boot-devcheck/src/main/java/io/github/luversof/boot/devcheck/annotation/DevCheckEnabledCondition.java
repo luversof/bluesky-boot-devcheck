@@ -12,8 +12,8 @@ public class DevCheckEnabledCondition implements Condition {
 
   @Override
   public boolean matches(ConditionContext context, AnnotatedTypeMetadata metadata) {
-    return context
-        .getEnvironment()
-        .getProperty("bluesky-boot.dev-check.enabled", Boolean.class, false);
+    // Boolean 으로 읽으면 on·yes·1 도 통과한다. 자동 설정의 havingValue = "true" 와 같은 기준이어야 한다
+    return "true"
+        .equalsIgnoreCase(context.getEnvironment().getProperty("bluesky-boot.dev-check.enabled"));
   }
 }

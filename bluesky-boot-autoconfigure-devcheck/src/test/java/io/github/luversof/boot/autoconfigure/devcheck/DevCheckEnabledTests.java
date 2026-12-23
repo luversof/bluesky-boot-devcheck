@@ -57,6 +57,20 @@ class DevCheckEnabledTests {
   }
 
   @Test
+  void otherSpellingsOfTrueLeaveEverythingOff() {
+    // 자동 설정은 true 만 켜짐으로 본다. 앱 컨트롤러만 켜지면 접두어 없이 열린다
+    for (var value : List.of("on", "yes", "1")) {
+      this.contextRunner
+          .withUserConfiguration(TestDevCheckController.class)
+          .withPropertyValues("bluesky-boot.dev-check.enabled=" + value)
+          .run(context -> {
+            assertThat(context).as(value).doesNotHaveBean(DevCheckCoreController.class);
+            assertThat(context).as(value).doesNotHaveBean(TestDevCheckController.class);
+          });
+    }
+  }
+
+  @Test
   void enabledRegistersControllersAndCapturesLogsUntilClosed() {
     this.contextRunner
         .withPropertyValues("bluesky-boot.dev-check.enabled=true")

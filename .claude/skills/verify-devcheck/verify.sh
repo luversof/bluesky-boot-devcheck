@@ -31,9 +31,14 @@ cmd_build() {
 cmd_launch() {
   [[ -f "$JAR" ]] || die "no jar; run build first"
   alive && die "instance already running (pid $(cat "$WORK/pid")); stop it first"
-  rm -f "$WORK/port"; date +%Y%m%d-%H%M%S > "$WORK/run-id"; echo /_check > "$WORK/prefix"
-  local a
-  for a in "$@"; do case "$a" in --bluesky-boot.dev-check.path-prefixes=*) echo "${a#*=}" | sed 's/{[^}]*}/any/g' > "$WORK/prefix" ;; esac; done
+  rm -f "$WORK/port"; date +%Y%m%d-%H%M%S > "$WORK/run-id"
+  # the address a user opens for these arguments: first prefix, leading slash added, trailing slash dropped, {x} filled in
+  local a context="" prefix=/_check
+  for a in "$@"; do case "$a" in
+    --server.servlet.context-path=*) context="${a#*=}" ;;
+    --bluesky-boot.dev-check.path-prefixes=*) prefix="$(sed 's/,.*//; s/{[^}]*}/any/g; s#^/*#/#; s#/*$##' <<< "${a#*=}")" ;;
+  esac; done
+  echo "$context$prefix" > "$WORK/prefix"
   mkdir -p "$(evidence_dir)"; echo "launch $*" > "$(evidence_dir)/result.txt"
   # Git Bash would turn an argument such as --x=/info/_check into a Windows path
   MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' java -jar "$(cygpath -w "$JAR" 2>/dev/null || echo "$JAR")" "$@" \

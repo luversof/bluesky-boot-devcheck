@@ -44,11 +44,33 @@ const features = {
     expect("summary counts", await page.innerText("#devCheckSummary"), /^\d+개 Controller \/ \d+개 Method \/ \d+개 URL$/);
     expect("displayable=false is not listed", await page.locator("#devCheckInfoList", { hasText: "/verify/hidden" }).count(), 0);
 
+    const fruit = page.locator('[data-method-id$="::fruit"]');
+    expect("groups start closed", await fruit.isVisible(), false);
+    await page.click(".devcheck-group-header >> text=VerifyDevCheckController");
+    expect("a click on the controller opens it", await fruit.isVisible(), true);
+    await page.click("#expandAllBtn");
+    expect("expand all turns into collapse all", await page.innerText("#expandAllBtn"), "▼ 모두 접기");
+    await page.click("#expandAllBtn");
+    expect("collapse all closes the groups", await fruit.isVisible(), false);
+    await page.keyboard.press("Control+f");
+    expect("Ctrl+F goes to the search box", await page.evaluate(() => document.activeElement.id), "devCheckSearchInput");
+
     await page.click("#devCheckSearchInput");
     await page.keyboard.type("verify fruit");
     expect("search finds the description", await page.innerText("#devCheckSummary"), "검색 결과: 1개 Controller / 1개 Method / 1개 URL");
     expect("search is in the address", new URL(page.url()).hash, "#verify%20fruit");
     await shot("search");
+    const [raw] = await Promise.all([page.waitForEvent("popup"), visible(page, ".url-raw").click()]);
+    await raw.waitForLoadState();
+    expect("원본 opens the plain JSON in a new tab", JSON.parse(await raw.innerText("body")).name, "apple");
+    await raw.close();
+
+    await page.fill("#devCheckSearchInput", "");
+    await page.keyboard.type("three urls");
+    const urls = visible(page, ".url-item");
+    expect("only two URLs show at first", await urls.count(), 2);
+    await page.click("text=+1개 더보기");
+    expect("더보기 shows the third", await urls.count(), 3);
 
     await page.fill("#devCheckSearchInput", "");
     await page.keyboard.type("zzz-none");
@@ -72,64 +94,137 @@ const features = {
   },
 
   async favorites(page, { expect, shot }) {
-    await page.goto(base + "/index#verify fruit");
-    await loaded(page);
-    await visible(page, ".fav-btn").click();
-    expect("star shows it in the bar", await page.innerText("#favoritesBar"), /fruit/);
-    await page.goto(base + "/index");
-    await page.reload();
-    await loaded(page);
-    expect("favorite survives a reload", await page.innerText("#favoritesBar"), /fruit/);
-    await page.click("#favoritesBar .fav-label");
-    expect("clicking it searches", await page.innerText("#devCheckSummary"), /^검색 결과: 1개 Controller/);
+    const star = (method) => page.click(`[data-method-id$="::${method}"] .fav-btn`);
+    const bar = async () => (await page.locator("#favoritesBar .fav-text").allInnerTexts()).join();
+    const open = async (address) => {
+      await page.goto("about:blank");
+      await page.goto(base + address);
+      await loaded(page);
+    };
+    const dialogs = [];
+    page.on("dialog", (d) => { dialogs.push(d.message()); d.accept(); });
+
+    await open("/index#fruit");
+    await star("fruit");
+    await star("fruitById");
+    expect("stars show in the bar", await bar(), "fruit,fruitById");
+    await open("/index");
+    expect("favorites survive a reload", await bar(), "fruit,fruitById");
+    await page.click("#favoritesBar .fav-label >> text=fruitById");
+    expect("clicking one searches", await page.innerText("#devCheckSummary"), /^검색 결과: 1개 Controller \/ 1개 Method/);
     await shot("bar");
 
-    page.once("dialog", (d) => d.accept());
     await page.click("#editFavBtn");
-    await page.click("#favoritesBar .fav-delete");
-    expect("delete empties the bar", await page.locator("#favoritesBar").isVisible(), false);
+    const second = page.locator(".fav-item").nth(1);
+    const { width } = await second.boundingBox();
+    await page.locator(".fav-handle").first().dragTo(second, { targetPosition: { x: width - 3, y: 5 } });
+    await open("/index");
+    expect("dragging changes the order for good", await bar(), "fruitById,fruit");
+
+    await open("/util#greet");
+    expect("the util page has its own bar", await bar(), "");
+    await star("greet");
+    expect("util star shows in the bar", await bar(), "greet");
+    await page.click("#copyFavBtn");
+    await page.waitForFunction(async () => (await navigator.clipboard.readText()).includes("greet"));
+    await page.evaluate(() => localStorage.clear()); // stands for another browser that receives the copied text
+    await open("/util");
+    await page.click("#pasteFavBtn");
+    await page.waitForSelector("#favoritesBar .fav-text");
+    expect("paste brings the util favorite back", await bar(), "greet");
+    await open("/index");
+    expect("paste brings the controller favorites back", await bar(), "fruitById,fruit");
+    expect("copy and paste report the count", dialogs.splice(0).join(" | "), "Favorites copied to clipboard (3) | Imported 3 items. Total now: 3");
+
+    await page.click("#editFavBtn");
+    await page.locator("#favoritesBar .fav-delete").first().click();
+    expect("delete asks first", dialogs.join(), "정말로 즐겨찾기를 삭제하시겠습니까?");
+    await open("/index#fruit");
+    await star("fruit");
+    expect("a second click on the star removes it and hides the empty bar", await page.locator("#favoritesBar").isVisible(), false);
   },
 
-  async "json-view"(page, { expect, shot }) {
+  async "json-view"(page, { expect, shot, allowed }) {
+    const treeReady = () => page.waitForFunction(() => document.getElementById("jvRows").textContent);
+    const openFruit = async () => {
+      await visible(page, ".url-item a:not(.url-raw)").first().click(); // several prefixes list several URLs
+      await treeReady();
+    };
+    const load = async (address) => {
+      await page.fill("#jvUrl", address);
+      await page.keyboard.press("Enter");
+    };
+    const search = async (text) => {
+      await page.fill("#jvSearch", "");
+      await page.click("#jvSearch");
+      await page.keyboard.type(text);
+      await page.keyboard.press("Enter");
+      return page.innerText("#jvSummary");
+    };
+    const clipboard = () => page.evaluate(() => navigator.clipboard.readText());
     await page.goto(base + "/index#verify fruit");
     await loaded(page);
-    await visible(page, ".url-item a:not(.url-raw)").click();
-    await page.waitForFunction(() => document.getElementById("jvRows").textContent);
-    expect("URL link opens the tree", await page.innerText("#jvRows"), /name[\s\S]*apple|apple[\s\S]*name/);
-    await page.fill("#jvSearch", "");
-    await page.click("#jvSearch");
-    await page.keyboard.type("price:1200");
-    await page.waitForFunction(() => /검색 결과/.test(document.getElementById("jvSummary").textContent));
-    expect("key:value search hides the other key", (await page.innerText("#jvRows")).includes("apple"), false);
+    await openFruit();
+    expect("URL link opens the tree", /name[\s\S]*apple/.test(await page.innerText("#jvRows")), true);
+    await page.click("text=⬅ Controller List");
+    await loaded(page);
+    expect("back keeps the list filtered", new URL(page.url()).hash, "#verify%20fruit");
+    await openFruit();
+    expect("a number above 2^53 is exact", (await page.innerText("#jvRows")).includes("9007199254740993"), true);
+    await page.click("#jvRows >> text=price");
+    await page.click("text=경로 복사");
+    await page.waitForSelector("#jvToast.show");
+    expect("a clicked node gives its path", await clipboard(), "price");
+    await search("price:1200");
+    expect("key:value search hides the other keys", (await page.innerText("#jvRows")).includes("apple"), false);
     await shot("tree");
     await page.click("#tabRaw");
     expect("raw tab shows the JSON", JSON.parse(await page.innerText("#jvRaw")).price, 1200);
 
-    await page.fill("#jvUrl", prefix + "/verify/fruit/{id}");
-    await page.keyboard.press("Enter");
+    await load(prefix + "/verify/fruit/{id}");
     expect("{id} URL asks for a value", await page.innerText("#jvMessage"), /파라미터/);
-    await page.fill("#jvUrl", "https://example.com/x");
-    await page.keyboard.press("Enter");
+    await load("https://example.com/x");
     expect("other origin is refused", await page.innerText("#jvMessage"), /동일 출처/);
     expect("refused URL is not a link", await page.getAttribute("#jvRawOpen", "href"), "#");
+    allowed.push("/verify/none");
+    await load(prefix + "/verify/none");
+    await page.waitForSelector("text=요청 실패 (HTTP 404)");
+    await load(prefix + "/blueskyBoot/core/property?key=spring.application.name");
+    await page.waitForSelector("text=응답이 JSON 형식이 아닙니다.");
 
     await page.goto(`${base}/jsonView?url=${encodeURIComponent(prefix + "/blueskyBoot/core/blueskyModulePropertiesMap")}`);
+    await treeReady();
+    expect("A > B looks at every depth", await search("blueskyCoreModuleProperties > alpha"), /^검색 결과: [1-9]/);
+    expect("A >> B looks only at direct children", await search("blueskyCoreModuleProperties >> alpha"), /^검색 결과: 0 /);
+    await search("modules >> alpha");
+    await page.reload();
+    await treeReady();
+    expect("the address keeps the search", await page.innerText("#jvSummary"), /^검색 결과: [1-9]/);
     await page.click("#tabTable"); // hidden until the payload has a modules map
-    expect("table tab lists the modules", await page.innerText("#jvTblWrap"), /alpha[\s\S]*beta/);
+    expect("table tab lists parent and modules", await page.innerText("#jvTblWrap"), /parent[\s\S]*alpha[\s\S]*beta/);
     await shot("table");
+    await page.click("#jvTblFilter");
+    await page.keyboard.type("beta");
+    expect("table filter keeps one module", await page.innerText("#jvTblSummary"), /^1 \/ 2 modules/);
+    await page.click("text=TSV 복사");
+    await page.waitForSelector("text=TSV 복사됨 (3행)");
+    expect("TSV has header, parent and beta", (await clipboard()).split("\n").map((l) => l.split("\t")[0]).join(), "module,parent,beta");
   },
 
   async "properties-view"(page, { expect, shot }) {
     const suggestions = () => page.locator("#pvAc .pv-ac-item .k").allInnerTexts();
+    const editor = () => page.inputValue("#pvEditor");
     const type = async (text) => {
       await page.fill("#pvEditor", "");
       await page.click("#pvEditor");
       await page.keyboard.type(text);
     };
+    const row = (module) => page.locator("#pvResult tr", { hasText: `modules.${module}.enabled-locales` }).innerText();
     await page.goto(base + "/index");
     await loaded(page);
     await page.click("#goToPropsBtn");
     await page.waitForFunction(() => document.getElementById("pvEditor").placeholder.startsWith("예)"));
+    expect("status line counts the modules", await page.innerText("#pvStatus"), /2 modules \/ 0 groups$/);
 
     await type("bluesky-boot.locale.modules.");
     expect("module names are suggested", (await suggestions()).join(), "bluesky-boot.locale.modules.alpha.,bluesky-boot.locale.modules.beta.");
@@ -138,23 +233,55 @@ const features = {
     await shot("completion");
     await type("bluesky-boot.locale.");
     expect("parent is not suggested", (await suggestions()).filter((k) => /\.parent(\.|$)/.test(k)).length, 0);
+    await type("bluesky-boot.locale.modules.b");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("en");
+    await page.keyboard.press("Enter");
+    expect("Enter completes the key with its configured value", await editor(), "bluesky-boot.locale.modules.beta.enabled-locales=en_US");
 
-    await page.keyboard.press("Escape");
     await page.click("#pvLoadBtn");
-    const text = await page.inputValue("#pvEditor");
-    expect("project settings load", /^bluesky-boot\.locale\.modules\.beta\.enabled-locales=en_US$/m.test(text), true);
-    const row = (module) => page.locator("#pvResult tr", { hasText: `modules.${module}.enabled-locales` }).innerText();
+    expect("project settings load", /^bluesky-boot\.locale\.modules\.beta\.enabled-locales=en_US$/m.test(await editor()), true);
+    expect("a secret-named value loads masked", /^bluesky-boot\.core\.modules\.beta\.properties\.api-key=(.*)$/m.exec(await editor())[1], "****");
     expect("alpha inherits the parent value", await row("alpha"), /ko_KR\s+parent/);
     expect("beta overrides it", await row("beta"), /en_US[\s\S]*module:beta/);
     await shot("loaded");
+    await page.click("#pvEditorFind");
+    await page.keyboard.type("enabled-locales");
+    await page.keyboard.press("Enter");
+    expect("find steps through the matches", await page.innerText("#pvFindCount"), "2 / 2");
+
+    await page.selectOption("#pvCopySource", "beta");
+    await page.fill("#pvCopyTarget", "gamma");
+    await page.click("#pvCopyBtn");
+    await page.waitForSelector("#pvToast.show");
+    const copied = await page.evaluate(() => navigator.clipboard.readText());
+    expect("module copy renames the module", /^bluesky-boot\.locale\.modules\.gamma\.enabled-locales=en_US$/m.test(copied), true);
+
+    await page.fill("#pvEditor", [
+      "bluesky-boot.core.module-groups.g1=alpha",
+      "bluesky-boot.locale.enabled-locales=ko_KR",
+      "bluesky-boot.locale.groups.g1.enabled-locales=ja_JP",
+      "bluesky-boot.locale.modules.gamma.enabled-locales=fr_FR",
+    ].join("\n"));
+    expect("valid lines give no problem", await page.innerText("#pvProblems"), /문제 없음/);
+    expect("a group value beats the parent", await row("alpha"), /ja_JP[\s\S]*group:g1/);
+    expect("a typed module is declared", await row("gamma"), /fr_FR[\s\S]*module:gamma/);
+    await shot("groups");
+    await page.click("#pvEditor");
+    await page.keyboard.press("Control+End");
+    await page.keyboard.type("\nfoo");
+    expect("a line without a separator is a problem", await page.innerText("#pvProblems"), /L5\s+'=' 또는 ':'/);
+    await page.click("text=비우기");
+    expect("비우기 empties the editor", await editor(), "");
   },
 
   // needs: launch --bluesky-boot.dev-check.enabled=false
   async disabled(page, { expect }) {
-    for (const p of ["/index", "/util", "/jsonView", "/propertiesView", "/favorites.js", "/json.js", "/devCheckInfoList",
-      "/devCheckUtilInfoList", "/devcheck/core/activeProfiles", "/devcheck/metadata/applicationProperties?prefix=bluesky-boot",
-      "/devcheck/logging/logback/logView", "/verify/fruit"]) {
-      expect(p, (await page.request.get(base + p)).status(), 404);
+    for (const p of ["", "/index", "/util", "/jsonView", "/propertiesView", "/favorites.js", "/json.js", "/devCheckInfoList",
+      "/devCheckUtilInfoList", "/devcheck/core/activeProfiles", "/devcheck/core/locale", "/devcheck/core/localDateTimeNow",
+      "/devcheck/core/zonedDateTimeNow", "/devcheck/metadata/configurationMetadata",
+      "/devcheck/metadata/applicationProperties?prefix=bluesky-boot", "/devcheck/logging/logback/logView", "/verify/fruit"]) {
+      expect(prefix + p, (await page.request.get(base + p)).status(), 404);
     }
     expect("own controller without the prefix", (await page.request.get(root + "/verify/fruit")).status(), 404);
   },
@@ -163,22 +290,26 @@ const features = {
 // without a name: every feature the baseline launch supports
 const names = feature ? [feature] : Object.keys(features).filter((n) => n !== "disabled");
 
-async function run(browser, name) {
-  // a new page has its own empty localStorage, so favorites never leak between runs
+async function run(chromium, name) {
+  // one browser per feature: its own empty localStorage, and its own clipboard while features run side by side
+  const browser = await chromium.launch({ channel: "chrome" });
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   const { expect, shot } = tools(name, page);
   page.setDefaultTimeout(10000);
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin: root });
   page.on("pageerror", (e) => fail(`${name}: page error: ${e.message}`));
+  // Chrome asks for /favicon.ico by itself; the dev-check pages never do. A feature adds the URLs it breaks on purpose.
+  const allowed = ["/favicon.ico"];
   page.on("console", (m) => {
-    // Chrome asks for /favicon.ico by itself; the dev-check pages never do
-    if (m.type() === "error" && !m.location().url.endsWith("/favicon.ico")) fail(`${name}: console: ${m.text()} ${m.location().url}`);
+    if (m.type() === "error" && !allowed.some((url) => m.location().url.endsWith(url))) fail(`${name}: console: ${m.text()} ${m.location().url}`);
   });
   try {
-    await features[name](page, { expect, shot });
+    await features[name](page, { expect, shot, allowed });
   } catch (e) {
-    fail(`${name}: ${e.message}`);
+    fail(`${name}: ${e.message.split("\n")[0]}`);
     await shot("error");
   }
+  await browser.close();
 }
 
 (async () => {
@@ -195,9 +326,7 @@ async function run(browser, name) {
     process.exit(2);
   }
   log(`== drive ${names.join(" ")} ${base}`);
-  const browser = await chromium.launch({ channel: "chrome" });
-  await Promise.all(names.map((name) => run(browser, name)));
-  await browser.close();
+  await Promise.all(names.map((name) => run(chromium, name)));
   console.log("evidence: " + out);
   process.exit(failed ? 1 : 0);
 })();

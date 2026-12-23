@@ -14,7 +14,7 @@ S=.claude/skills/verify-devcheck
 $S/verify.sh build                # install working tree + package app (about 25 s)
 $S/verify.sh launch               # start, wait until ready, print the URL
 $S/verify.sh doctor               # is this instance worth driving?
-$S/verify.sh drive                # every baseline feature side by side (about 15 s)
+$S/verify.sh drive                # every baseline feature side by side (about 20 s)
 $S/verify.sh drive list           # one feature, see features/README.md
 $S/verify.sh stop                 # stop the app; evidence is kept
 $S/verify.sh clean                # stop + delete the work dir; evidence is kept
@@ -35,9 +35,9 @@ Needs JDK 25, Maven, Node, Chrome, and Playwright once: `mkdir -p ~/.bluesky-qa 
 
 ## Drive
 
-`drive` runs the features in `drive.cjs` with real clicks and typing. It exits 1 on any FAIL. An uncaught page error or a console error is a FAIL too.
+`drive` runs the features in `drive.cjs` with real clicks and typing. It exits 1 on any FAIL. An uncaught page error or a console error is a FAIL too. The clipboard steps use a clipboard inside the headless browser, not the user's.
 
-To check a new behavior, add steps to the matching feature in `drive.cjs`, using `expect(label, actual, wanted)` and `shot(step)`, and describe them in `features/`. Use the element ids of the pages (`#devCheckSearchInput`, `#jvSearch`, `#pvEditor`) as handles. Put data the step needs in `app/`.
+To check a new behavior, add steps to the matching feature in `drive.cjs`, using `expect(label, actual, wanted)` and `shot(step)`, and describe them in `features/`. Use the element ids of the pages (`#devCheckSearchInput`, `#jvSearch`, `#pvEditor`) as handles. Put data the step needs in `app/`. The search and filter boxes react to key presses, so use `page.keyboard.type`; `page.fill` alone does nothing there.
 
 To judge looks, read the `.png` files, or open the READY url in a browser.
 

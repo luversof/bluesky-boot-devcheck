@@ -26,13 +26,19 @@ public class VerifyApplication {
     @DevCheckDescription("verify fruit")
     @GetMapping("/fruit")
     Map<String, Object> fruit() {
-      return Map.of("name", "apple", "price", 1200);
+      return Map.of("name", "apple", "price", 1200, "serial", 9007199254740993L);
     }
 
     @DevCheckDescription("verify by id")
     @GetMapping("/fruit/{id}")
     Map<String, Object> fruitById(@PathVariable String id) {
       return Map.of("id", id);
+    }
+
+    @DevCheckDescription("verify three urls")
+    @GetMapping({"/basket/a", "/basket/b", "/basket/c"})
+    Map<String, Object> basket() {
+      return Map.of("size", 3);
     }
 
     @DevCheckDescription(displayable = false)

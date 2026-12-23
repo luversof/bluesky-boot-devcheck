@@ -117,7 +117,8 @@ public class DevCheckConfigurationMetadataController {
   /**
    * Properties actually configured for this application, limited to the requested prefixes so the
    * response stays about the framework instead of the whole environment. Values are the resolved
-   * ones and the source is the winning property source.
+   * ones and the source is the winning property source. A file line that a system value (command
+   * line, JVM, OS) overrides is listed as well, after the winning entry.
    *
    * @param prefix property name prefixes to include; nothing is returned without one
    */
@@ -127,11 +128,13 @@ public class DevCheckConfigurationMetadataController {
       @RequestParam(name = "prefix", required = false) List<String> prefix) {
     var properties = new ArrayList<Map<String, Object>>();
     var seen = new LinkedHashSet<String>();
+    var seenSystem = new LinkedHashSet<String>();
 
     if (prefix != null && !prefix.isEmpty()) {
       for (PropertySource<?> propertySource : environment.getPropertySources()) {
         if (propertySource instanceof EnumerablePropertySource<?> enumerable) {
-          collectProperties(enumerable, prefix, seen, properties);
+          var system = "system".equals(sourceKind(propertySource.getName()));
+          collectProperties(enumerable, prefix, system ? seenSystem : seen, properties);
         }
       }
     }

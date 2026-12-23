@@ -4,6 +4,7 @@ import java.lang.reflect.Method;
 import java.util.Arrays;
 
 import org.springframework.beans.factory.ListableBeanFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
@@ -11,6 +12,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication.Type;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.webmvc.autoconfigure.DispatcherServletPath;
 import org.springframework.boot.webmvc.autoconfigure.WebMvcRegistrations;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
@@ -42,8 +44,13 @@ public class DevCheckMvcAutoConfiguration implements WebMvcConfigurer {
 
   private final String[] pathPrefixes;
 
-  public DevCheckMvcAutoConfiguration(DevCheckProperties devCheckProperties) {
+  private final ObjectProvider<DispatcherServletPath> dispatcherServletPath;
+
+  public DevCheckMvcAutoConfiguration(
+      DevCheckProperties devCheckProperties,
+      ObjectProvider<DispatcherServletPath> dispatcherServletPath) {
     this.pathPrefixes = devCheckProperties.getPathPrefixes();
+    this.dispatcherServletPath = dispatcherServletPath;
   }
 
   @Bean
@@ -133,8 +140,11 @@ public class DevCheckMvcAutoConfiguration implements WebMvcConfigurer {
 
   @Override
   public void addViewControllers(ViewControllerRegistry registry) {
+    // 리다이렉트 주소에는 컨텍스트 경로만 자동으로 붙는다 - spring.mvc.servlet.path 는 직접 붙인다
+    var servletPath = dispatcherServletPath.getIfAvailable(() -> () -> "");
     for (var pathPrefix : pathPrefixes) {
-      registry.addRedirectViewController(pathPrefix, pathPrefix + "/index");
+      registry.addRedirectViewController(
+          pathPrefix, servletPath.getRelativePath(pathPrefix + "/index"));
     }
   }
 }

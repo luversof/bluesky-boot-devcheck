@@ -55,7 +55,10 @@ const features = {
     await page.keyboard.press("Control+f");
     expect("Ctrl+F goes to the search box", await page.evaluate(() => document.activeElement.id), "devCheckSearchInput");
 
+    await page.click("#expandAllBtn");
     await page.click("#devCheckSearchInput");
+    await page.keyboard.press("Shift");
+    expect("a key that types nothing keeps the groups open", await fruit.isVisible(), true);
     await page.keyboard.type("verify fruit");
     expect("search finds the description", await page.innerText("#devCheckSummary"), "검색 결과: 1개 Controller / 1개 Method / 1개 URL");
     expect("search is in the address", new URL(page.url()).hash, "#verify%20fruit");
@@ -83,6 +86,12 @@ const features = {
     await page.keyboard.type("zzz-none");
     expect("no match shows the empty text", await page.locator("#noResults").isVisible(), true);
 
+    await page.fill("#devCheckSearchInput", "verify fruit"); // like a paste with the mouse: no key press
+    expect("pasted text filters", await page.innerText("#devCheckSummary"), /^검색 결과: 1개 Controller/);
+    await page.goto(base + "/index#");
+    await page.waitForFunction(() => !document.getElementById("devCheckSearchInput").value);
+    expect("clearing the address clears the filter", await page.innerText("#devCheckSummary"), /^\d+개 Controller/);
+
     await page.goto("about:blank");
     await page.goto(base + "/index#50%");
     await loaded(page);
@@ -97,6 +106,7 @@ const features = {
     const util = await page.innerText("#devCheckUtilInfoList");
     expect("util page lists greet with its description", /greet[\s\S]*verify greeting/.test(util), true);
     expect("util page hides displayable=false", util.includes("hiddenGreet"), false);
+    expect("util page hides instance methods", util.includes("instanceGreet"), false);
     await shot("util");
   },
 
@@ -203,6 +213,10 @@ const features = {
     await treeReady();
     expect("A > B looks at every depth", await search("blueskyCoreModuleProperties > alpha"), /^검색 결과: [1-9]/);
     expect("A >> B looks only at direct children", await search("blueskyCoreModuleProperties >> alpha"), /^검색 결과: 0 /);
+    // blueskyCoreModuleProperties also contains "module", and must not use it up
+    expect("A >> B finds B under an inner A", await search("module >> alpha"), /^검색 결과: [1-9]/);
+    await page.fill("#jvSearch", "modules >> beta"); // like a paste with the mouse
+    await page.waitForFunction(() => new URL(location.href).searchParams.get("q") === "modules >> beta");
     await search("modules >> alpha");
     await page.reload();
     await treeReady();
@@ -249,9 +263,17 @@ const features = {
     await page.click("#pvLoadBtn");
     expect("project settings load", /^bluesky-boot\.locale\.modules\.beta\.enabled-locales=en_US$/m.test(await editor()), true);
     expect("a secret-named value loads masked", /^bluesky-boot\.core\.modules\.beta\.properties\.api-key=(.*)$/m.exec(await editor())[1], "****");
+    expect("a file line that a system property overrides still loads", (await editor()).split("\n").filter((l) => l === "bluesky-boot.locale.enabled-locales=ko_KR").length, 1);
     expect("alpha inherits the parent value", await row("alpha"), /ko_KR\s+parent/);
     expect("beta overrides it", await row("beta"), /en_US[\s\S]*module:beta/);
     await shot("loaded");
+    await page.click("#pvConfigOnly");
+    await page.click("#pvLoadBtn");
+    await page.waitForFunction(() => document.getElementById("pvEditor").value.includes("systemProperties"));
+    expect("with system values a key loads once", (await editor()).split("\n").filter((l) => l === "bluesky-boot.locale.enabled-locales=ko_KR").length, 1);
+    await page.click("#pvConfigOnly");
+    await page.click("#pvLoadBtn");
+    await page.waitForFunction(() => !document.getElementById("pvEditor").value.includes("systemProperties"));
     await page.click("#pvEditorFind");
     await page.keyboard.type("enabled-locales");
     await page.keyboard.press("Enter");
@@ -264,6 +286,8 @@ const features = {
     const copied = await page.evaluate(() => navigator.clipboard.readText());
     expect("module copy renames the module", /^bluesky-boot\.locale\.modules\.gamma\.enabled-locales=en_US$/m.test(copied), true);
 
+    await page.fill("#pvEditor", "bluesky-boot.locale.parent.enabled-locales=fr_FR");
+    expect("parent.x counts as x", await row("alpha"), /modules\.alpha\.enabled-locales[\s\S]*fr_FR\s+parent L1/);
     await page.fill("#pvEditor", [
       "bluesky-boot.core.module-groups.g1=alpha,beta",
       "bluesky-boot.locale.enabled-locales=ko_KR",

@@ -16,6 +16,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 public class VerifyApplication {
 
   public static void main(String[] args) {
+    // same value as in application.properties: a key that a system value overrides
+    System.setProperty("bluesky-boot.locale.enabled-locales", "ko_KR");
     SpringApplication.run(VerifyApplication.class, args);
   }
 
@@ -52,6 +54,10 @@ public class VerifyApplication {
   public static final class VerifyUtil {
 
     private VerifyUtil() {}
+
+    public String instanceGreet() {
+      return "not static, so not listed";
+    }
 
     @DevCheckDescription("verify greeting")
     public static String greet(String name) {

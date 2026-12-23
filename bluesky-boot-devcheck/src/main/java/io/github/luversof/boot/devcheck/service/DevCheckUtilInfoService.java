@@ -88,6 +88,7 @@ public class DevCheckUtilInfoService {
           var description =
               AnnotatedElementUtils.findMergedAnnotation(method, DevCheckDescription.class);
           return Modifier.isPublic(method.getModifiers())
+              && Modifier.isStatic(method.getModifiers())
               && (description == null || description.displayable());
         })
         .sorted(Comparator.comparing(Method::getName).thenComparingInt(Method::getParameterCount))

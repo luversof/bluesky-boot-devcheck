@@ -270,17 +270,6 @@ function updateExpandAllBtn() {
   btn.textContent = allOpen ? "\u25bc 모두 접기" : "\u25b6 모두 펼치기";
 }
 
-// the hash goes into the box before the first search: an empty search clears the hash
-function devCheckSearchWithHash() {
-  if (location.hash !== "") {
-    var hash = location.hash.substring(1);
-    // a hand-edited "#50%" is not valid encoding - search for it as written instead of failing
-    try { hash = decodeURIComponent(hash); } catch (e) { /* keep as written */ }
-    document.getElementById("devCheckSearchInput").value = hash;
-  }
-  devCheckSearch();
-}
-
 window.onload = async function() {
   var response = await fetch("devCheckUtilInfoList", {
     method: "GET",
@@ -294,19 +283,6 @@ window.onload = async function() {
   devCheckSearchWithHash();
   applyFavoritesUI('util');
 };
-window.onhashchange = function() { devCheckSearchWithHash(); };
-
-// Ctrl/Cmd+F -> focus search; Enter in the search box -> run search
-document.addEventListener("keydown", function(e) {
-  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && (e.key === "f" || e.key === "F")) {
-    var input = document.getElementById("devCheckSearchInput");
-    if (input) { e.preventDefault(); input.focus(); input.select(); }
-    return;
-  }
-  if (e.key === "Enter" && !e.isComposing && e.target && e.target.id === "devCheckSearchInput") {
-    e.preventDefault(); devCheckSearch();
-  }
-});
 </script>
 </head>
 <body>
@@ -321,7 +297,7 @@ document.addEventListener("keydown", function(e) {
     <!-- file export/import removed; use page-local clipboard copy/paste -->
   </div>
   <label for="devCheckSearchInput" class="sr-only">&#xAC80;&#xC0C9;</label>
-  <input type="text" id="devCheckSearchInput" autofocus class="devcheck-search" onkeyup="devCheckSearch()" placeholder="Enter what you want to search for." />
+  <input type="text" id="devCheckSearchInput" autofocus class="devcheck-search" oninput="devCheckSearch()" placeholder="Enter what you want to search for." />
   <div id="devCheckSummary" class="devcheck-summary"></div>
   <div class="util-table">
     <div class="util-row util-head">

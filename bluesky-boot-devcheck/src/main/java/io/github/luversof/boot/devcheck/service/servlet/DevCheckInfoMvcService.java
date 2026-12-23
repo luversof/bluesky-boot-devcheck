@@ -33,6 +33,7 @@ import io.github.luversof.boot.devcheck.annotation.DevCheckController;
 import io.github.luversof.boot.devcheck.annotation.DevCheckDescription;
 import io.github.luversof.boot.devcheck.domain.DevCheckInfo;
 import io.github.luversof.boot.devcheck.util.DevCheckUtil;
+import jakarta.servlet.http.MappingMatch;
 
 public class DevCheckInfoMvcService implements ApplicationContextAware {
 
@@ -147,19 +148,22 @@ public class DevCheckInfoMvcService implements ApplicationContextAware {
     return new DevCheckInfo(beanName, method, urlList, description);
   }
 
-  /** 컨텍스트 경로(/app 등)를 뺀 현재 요청 경로. path prefix 는 이 경로 기준이다. */
+  /** 컨텍스트 경로(/app 등)와 서블릿 경로(/api 등)를 뺀 현재 요청 경로. path prefix 는 이 경로 기준이다. */
   private static String currentPathWithinApplication() {
     var request =
         ((ServletRequestAttributes) RequestContextHolder.getRequestAttributes()).getRequest();
-    return UrlPathHelper.defaultInstance.getPathWithinApplication(request);
+    return UrlPathHelper.defaultInstance.getLookupPathForRequest(request);
   }
 
   public String getUrlWithParameter(String pattern, Method method) {
     var stringBuilder = new StringBuilder();
-    stringBuilder.append(
-        ((ServletRequestAttributes) RequestContextHolder.getRequestAttributes())
-            .getRequest()
-            .getContextPath());
+    var request =
+        ((ServletRequestAttributes) RequestContextHolder.getRequestAttributes()).getRequest();
+    stringBuilder.append(request.getContextPath());
+    // spring.mvc.servlet.path=/api 이면 서블릿이 /api/* 에 걸리고, 그 경로도 주소에 들어간다
+    if (request.getHttpServletMapping().getMappingMatch() == MappingMatch.PATH) {
+      stringBuilder.append(request.getServletPath());
+    }
     stringBuilder.append(pattern);
 
     var parameterNames = parameterNameDiscoverer.getParameterNames(method);

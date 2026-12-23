@@ -144,7 +144,7 @@ table.jv-tbl td.jv-col-mod.jv-child.jv-last::before { content: "└"; }
   <!-- Tree panel -->
   <div id="panelTree" class="jv-panel active">
     <div class="jv-searchrow">
-      <input type="text" id="jvSearch" class="jv-search" placeholder="검색 — 예: crypto · moduleName:crypto · modules &gt;&gt; lin · datasources &gt; url:jdbc" onkeyup="scheduleSearch()" />
+      <input type="text" id="jvSearch" class="jv-search" placeholder="검색 — 예: crypto · moduleName:crypto · modules &gt;&gt; lin · datasources &gt; url:jdbc" oninput="scheduleSearch()" />
       <button type="button" id="jvHelpBtn" class="jv-help-btn" onclick="toggleHelp()" title="검색 문법 도움말" aria-label="검색 문법 도움말">?</button>
     </div>
     <div id="jvHelp" class="jv-help" hidden>
@@ -199,7 +199,7 @@ table.jv-tbl td.jv-col-mod.jv-child.jv-last::before { content: "└"; }
   <div id="panelTable" class="jv-panel">
     <div class="jv-tbl-bar">
       <select id="jvTblBean" onchange="renderTable()"></select>
-      <input type="text" id="jvTblFilter" class="jv-tbl-filter" placeholder="모듈명 / 값 필터" onkeyup="renderTable()" />
+      <input type="text" id="jvTblFilter" class="jv-tbl-filter" placeholder="모듈명 / 값 필터" oninput="renderTable()" />
       <label class="jv-chk"><input type="checkbox" id="jvTblDiffOnly" onchange="renderTable()" /> 차이나는 열만</label>
       <label class="jv-chk"><input type="checkbox" id="jvTblParent" checked onchange="renderTable()" /> parent 행</label>
       <button class="jv-btn" onclick="copyTableTsv()">📋 TSV 복사</button>
@@ -414,7 +414,7 @@ function doSearch() {
   var raw = document.getElementById("jvSearch").value;
   __parsed = parseQuery(raw);
   var matches = 0;
-  for (var i = 0; i < __roots.length; i++) matches += filterNode(__roots[i], __parsed, false, 0, false);
+  for (var i = 0; i < __roots.length; i++) matches += filterNode(__roots[i], __parsed, false, 1, 0);
 
   var resBtn = document.getElementById("jvExpandResults");
   resBtn.style.display = __parsed.empty ? "none" : "";
@@ -492,19 +492,20 @@ function condMatch(node, cond) {
   return (cond.keyQ || cond.valQ) && kOk && vOk;
 }
 
-// segIdx  = how many leading conditions the ancestors already satisfied.
-// directOk = this node is an immediate child of the node that satisfied segIdx-1
-//            (only relevant for ">>" segments, which must not match deeper).
-function filterNode(node, parsed, forceShow, segIdx, directOk) {
+// Bit i of a mask = the first i conditions are satisfied: "above" by any chain of ancestors,
+// "parent" by a chain that ends at the immediate parent (what a ">>" condition needs).
+// Every chain is kept, so an outer key that also contains A does not use A up.
+function filterNode(node, parsed, forceShow, above, parent) {
   var q = !parsed.empty;
-  var selfMatch = false, childSegIdx = segIdx, childDirectOk = false;
+  var selfMatch = false, here = 0, last = q ? parsed.segments.length - 1 : 0;
   if (q) {
-    var segs = parsed.segments, last = segs.length - 1, seg = segs[segIdx];
-    if (!seg.direct || directOk) {                       // ">>" only applies one level down
-      if (segIdx === last) selfMatch = condMatch(node, seg);
-      else if (condMatch(node, seg)) { childSegIdx = segIdx + 1; childDirectOk = true; }
-    }
+    parsed.segments.forEach(function (seg, i) {
+      if (!((seg.direct ? parent : above) & (1 << i)) || !condMatch(node, seg)) return;
+      if (i === last) selfMatch = true;
+      else here |= 1 << (i + 1);
+    });
   }
+  node.matched = selfMatch;
 
   if (!node.isContainer) {
     node.hidden = !(!q || forceShow || selfMatch);
@@ -513,17 +514,19 @@ function filterNode(node, parsed, forceShow, segIdx, directOk) {
 
   // In "A > B", the node that satisfied A (the segment right above the target) is the scope:
   // with the option on, a scope that holds a match is shown in full.
-  var isScope = q && childSegIdx !== segIdx && childSegIdx === parsed.segments.length - 1;
+  var isScope = last > 0 && !!(here & (1 << last));
 
   // Only a MATCHED node opens up its own subtree, and only in "결과 하위 펼치기" mode.
   // (Ancestors on the path to a match must not drag their other children into view.)
   var childForce = forceShow || (selfMatch && SEARCH_EXPAND_MODE);
   var childMatches = 0;
   for (var i = 0; i < node.children.length; i++) {
-    childMatches += filterNode(node.children[i], parsed, childForce, childSegIdx, childDirectOk);
+    childMatches += filterNode(node.children[i], parsed, childForce, above | here, here);
   }
   var hasDescendantMatch = childMatches > 0;
-  if (isScope && SCOPE_EXPAND_MODE && hasDescendantMatch) revealSubtree(node);
+  var scopeHit = isScope && (parsed.segments[last].direct
+    ? node.children.some(function (c) { return c.matched; }) : hasDescendantMatch);
+  if (scopeHit && SCOPE_EXPAND_MODE) revealSubtree(node);
   node.hidden = !(!q || forceShow || selfMatch || hasDescendantMatch);
   node.expanded = true;                               // everything still visible stays open
 

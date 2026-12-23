@@ -7,6 +7,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import org.junit.jupiter.api.Test;
@@ -16,6 +17,7 @@ import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.autoconfigure.logging.ConditionEvaluationReportLoggingListener;
 import org.springframework.boot.logging.LogLevel;
 import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
+import org.springframework.boot.webmvc.autoconfigure.DispatcherServletPath;
 import org.springframework.boot.webmvc.autoconfigure.WebMvcRegistrations;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -158,6 +160,37 @@ class DevCheckCoreAutoServletConfigurationTests {
                 .build()
                 .perform(get("/_check/index"))
                 .andExpect(status().isOk()));
+  }
+
+  @Test
+  void prefixRedirectKeepsTheServletPath() {
+    this.contextRunner
+        .withBean(DispatcherServletPath.class, () -> () -> "/api")
+        .run(context ->
+            MockMvcBuilders.webAppContextSetup(context)
+                .build()
+                .perform(get("/_check"))
+                .andExpect(redirectedUrl("/api/_check/index")));
+  }
+
+  @Test
+  @SuppressWarnings("unchecked")
+  void fileValueStaysListedWhenASystemValueOverridesIt() {
+    this.contextRunner
+        .withPropertyValues("app.color=file")
+        .withSystemProperties("app.color=system", "app.only-system=x")
+        .run(context -> {
+          var properties =
+              (java.util.List<java.util.Map<String, Object>>)
+                  context
+                      .getBean(DevCheckConfigurationMetadataController.class)
+                      .applicationProperties(java.util.List.of("app"))
+                      .get("properties");
+
+          assertThat(properties)
+              .extracting(entry -> entry.get("kind") + ":" + entry.get("value"))
+              .containsExactlyInAnyOrder("other:file", "system:system", "system:x");
+        });
   }
 
   @Test

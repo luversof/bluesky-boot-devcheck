@@ -122,7 +122,7 @@ table.pv-tbl tr.pv-parent-row td.pv-target { font-weight: bold; }
       <header>
         properties 입력
         <input type="text" id="pvEditorFind" class="pv-findbox" placeholder="입력 검색 (Ctrl+F)"
-               onkeyup="updateFind(true)" onkeydown="onFindKeydown(event)" />
+               oninput="updateFind(true)" onkeydown="onFindKeydown(event)" />
         <span id="pvFindCount" class="pv-findcount"></span>
         <span class="pv-sub">Ctrl+Space 자동완성</span>
       </header>
@@ -149,7 +149,7 @@ table.pv-tbl tr.pv-parent-row td.pv-target { font-weight: bold; }
     <div class="pv-pane">
       <header>
         생성되는 properties
-        <input type="text" id="pvModuleFilter" class="pv-modfilter" placeholder="모듈 검색" onkeyup="render()" />
+        <input type="text" id="pvModuleFilter" class="pv-modfilter" placeholder="모듈 검색" oninput="render()" />
         <span class="pv-sub" id="pvResultSub"></span>
       </header>
       <div id="pvDeclared" class="pv-declared" style="display:none;"></div>
@@ -594,10 +594,13 @@ function classify(key) {
     if (mm) { level = "module"; target = mm[1]; rest = mm[2]; }
     else if (gm) { level = "group"; target = gm[1]; rest = gm[2]; }
     var keys = level === "parent" ? p.keys : p.itemKeys;
+    // "<prefix>.parent.x" binds to the same object as "<prefix>.x"
+    var pk = keys.filter(function (k) { return isParentKey(k) && rest.indexOf(k.name + ".") === 0; })[0];
+    if (pk) rest = pk.name.replace(/parent$/, "") + rest.slice(pk.name.length + 1);
     var known = keys.filter(function (k) { return k.name === rest; })[0];
     // a Map-valued key such as "properties.foo" is open ended: match on its head
     if (!known) {
-      // "properties.foo" (Map) and "parent.resolve-type" (nested object) are both open ended
+      // "properties.foo" (Map) and a nested object are both open ended
       known = keys.filter(function (k) { return rest.indexOf(k.name + ".") === 0; })
                     .sort(function (a, b) { return b.name.length - a.name.length; })[0];
     }
@@ -1217,7 +1220,8 @@ function hideAc() { AC.open = false; document.getElementById("pvAc").classList.r
 
 /* Load what this application actually has configured, so the viewer starts from
    the project's own properties instead of an empty editor. */
-var APP_PROPERTIES = null;      // [{name, value, source}]
+var APP_PROPERTIES = null;      // [{name, value, source}], the winning entry of each name
+var ALL_PROPERTIES = [];        // the same plus file lines that a system value overrides
 
 // Ask for the module-aware prefixes and their root namespace, so settings that live
 // next to them ("<root>.something-else") are loaded too instead of silently dropped.
@@ -1244,7 +1248,9 @@ async function fetchApplicationProperties() {
   var res = await fetch(url + "?" + qs, { headers: { Accept: "application/json" } });
   if (!res.ok) throw new Error("HTTP " + res.status);
   var body = await res.json();
-  return body.properties || [];
+  ALL_PROPERTIES = body.properties || [];
+  var seen = new Set();
+  return ALL_PROPERTIES.filter(function (p) { return !seen.has(p.name) && seen.add(p.name); });
 }
 
 async function preloadApplicationProperties() {
@@ -1259,7 +1265,7 @@ async function loadProjectProperties() {
   try {
     if (!APP_PROPERTIES) APP_PROPERTIES = await fetchApplicationProperties();
     var configOnly = document.getElementById("pvConfigOnly").checked;
-    var list = (APP_PROPERTIES || []).filter(function (p) { return !configOnly || p.kind !== "system"; });
+    var list = configOnly ? ALL_PROPERTIES.filter(function (p) { return p.kind !== "system"; }) : APP_PROPERTIES;
     if (!list.length) {
       toastMsg(configOnly
         ? "해당 prefix로 설정된 properties가 없습니다. ('시스템/환경변수 제외'를 꺼보세요)"
@@ -1289,8 +1295,8 @@ async function loadProjectProperties() {
     document.getElementById("pvEditor").value = lines.join("\n");
     render();
     toastMsg(list.length + "개 properties를 불러왔습니다." +
-      (configOnly && APP_PROPERTIES.length > list.length
-        ? " (시스템/환경변수 " + (APP_PROPERTIES.length - list.length) + "개 제외)" : ""));
+      (configOnly && ALL_PROPERTIES.length > list.length
+        ? " (시스템/환경변수 " + (ALL_PROPERTIES.length - list.length) + "개 제외)" : ""));
   } catch (e) {
     toastMsg("프로젝트 properties를 불러오지 못했습니다: " + e);
   } finally {

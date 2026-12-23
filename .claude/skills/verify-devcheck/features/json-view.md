@@ -8,7 +8,7 @@ A URL in the list opens here, in the same window. The response shows as a search
 - `json-back`: "⬅ Controller List" returns to the list with its search.
 - `json-path`: a click on a node shows its path, and "경로 복사" copies it.
 - `json-search`: `key:value` hides nodes that do not match. Parents of a match stay, and a matching container shows all its children.
-- `json-scope`: `A > B` looks at every depth under A, and `A >> B` only at its direct children.
+- `json-scope`: `A > B` looks at every depth under A, and `A >> B` only at its direct children. Any key that contains A counts, also one inside another.
 - `json-share`: a reload keeps the search from the address.
 - `json-raw`: the Raw JSON tab holds the response.
 - `json-table`: the Table tab appears for `blueskyModulePropertiesMap`. It lists `parent`, `alpha`, `beta`, filters by module or value, and copies TSV.
@@ -39,6 +39,4 @@ Preconditions: baseline launch.
   - An address with a broken `q`, such as `&q=50%`, leaves the page empty (`URI malformed`).
   - On the Raw and Table tabs Ctrl+F does nothing: the browser's own find is blocked, and the search box is hidden.
   - A key in quotes, `"name":"apple"`, finds nothing. `name:"apple"` works.
-  - `A >> B` finds nothing when a key above A also contains A: `modules >> alpha` matches, `module >> alpha` does not, because `blueskyCoreModuleProperties` takes the `module`.
-  - Text pasted with the mouse searches only after Enter or another key.
   - With a path pattern prefix list links do not open. See [Switch and path prefix](./access.md).

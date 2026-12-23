@@ -379,17 +379,6 @@ function devCheckSearch() {
   updateExpandAllBtn();
 }
 
-// the hash goes into the box before the first search: an empty search clears the hash
-function devCheckSearchWithHash() {
-  if (location.hash !== "") {
-    var hash = location.hash.substring(1);
-    // a hand-edited "#50%" is not valid encoding - search for it as written instead of failing
-    try { hash = decodeURIComponent(hash); } catch (e) { /* keep as written */ }
-    document.getElementById("devCheckSearchInput").value = hash;
-  }
-  devCheckSearch();
-}
-
 window.onload = async function() {
   var response = await fetch("devCheckInfoList", {
     method: "GET",
@@ -403,19 +392,6 @@ window.onload = async function() {
   devCheckSearchWithHash();
   applyFavoritesUI('controller');
 };
-window.onhashchange = function() { devCheckSearchWithHash(); };
-
-// Ctrl/Cmd+F -> focus search; Enter in the search box -> run search
-document.addEventListener("keydown", function(e) {
-  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && (e.key === "f" || e.key === "F")) {
-    var input = document.getElementById("devCheckSearchInput");
-    if (input) { e.preventDefault(); input.focus(); input.select(); }
-    return;
-  }
-  if (e.key === "Enter" && !e.isComposing && e.target && e.target.id === "devCheckSearchInput") {
-    e.preventDefault(); devCheckSearch();
-  }
-});
 </script>
 </head>
 <body>
@@ -430,7 +406,7 @@ document.addEventListener("keydown", function(e) {
     <button id="pasteFavBtn" class="expand-all-btn" onclick="pasteFavoritesFromClipboard()">⬇ Paste Favorites</button>
   </div>
   <label for="devCheckSearchInput" class="sr-only">&#xAC80;&#xC0C9;</label>
-  <input type="text" id="devCheckSearchInput" autofocus class="devcheck-search" onkeyup="devCheckSearch()" placeholder="Enter what you want to search for." />
+  <input type="text" id="devCheckSearchInput" autofocus class="devcheck-search" oninput="devCheckSearch()" placeholder="Enter what you want to search for." />
   <div id="devCheckSummary" class="devcheck-summary"></div>
   <div class="devcheck-table">
     <div class="devcheck-row devcheck-head">

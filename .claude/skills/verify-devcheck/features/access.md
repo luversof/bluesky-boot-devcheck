@@ -7,7 +7,7 @@ The pages show settings and logs, so they exist only when `bluesky-boot.dev-chec
 - `access-off`: when disabled, every page, script and API answers 404, and the app's own controller is not opened without the prefix either.
 - `access-prefix`: with another prefix every baseline feature works under it.
 - `access-several`: with several prefixes the pages open under each one.
-- `access-context`: with a servlet context path every baseline feature works under it.
+- `access-context`: with a servlet context path or `spring.mvc.servlet.path` every baseline feature works under it.
 - `access-pattern`: with a path pattern such as `/{somePath}/_check` the same is expected. Fails today, see Gotchas.
 - `access-slash`: with a trailing slash such as `/_check/` the same is expected. Fails today, see Gotchas.
 - `access-spelling`: only `true` switches dev-check on. `on`, `yes` and `1` leave everything off, the app's own controller too.
@@ -24,7 +24,7 @@ Preconditions: `verify.sh build`. Run `verify.sh stop` between launches. `P` sta
 - **Off.** `verify.sh launch --bluesky-boot.dev-check.enabled=false`, then `verify.sh drive disabled`.
 - **Prefix.** `verify.sh launch P=/info/_check`, then `verify.sh drive`.
 - **Several.** `verify.sh launch P=info/_check,/b/_check`, then `verify.sh drive` with `favorites`, `json-view` and `properties-view`, one call each. The driver opens the first prefix. Check the second with `curl`: `/b/_check/index` answers 200.
-- **Context path.** `verify.sh launch --server.servlet.context-path=/app`, then `verify.sh drive`.
+- **Context path.** `verify.sh launch --server.servlet.context-path=/app`, then `verify.sh drive`. The same with `--spring.mvc.servlet.path=/api`.
 - **Pattern.** `verify.sh launch 'P=/{somePath}/_check'`, then `verify.sh drive`. The driver opens `/any/_check`.
 - **Trailing slash.** `verify.sh launch P=/_check/`, then `verify.sh drive`. The driver opens `/_check`.
 - **Spelling.** `verify.sh launch --bluesky-boot.dev-check.enabled=on`, then `verify.sh drive disabled`.
@@ -37,4 +37,3 @@ Preconditions: `verify.sh build`. Run `verify.sh stop` between launches. `P` sta
 - Known product gaps (2026-12-23). The recipes above show the first two as FAIL:
   - Pattern: the list shows URLs as `/{somePath}/_check/…`, so each link asks for a value instead of opening, and the Properties Viewer finds no modules. `list` and `favorites` pass.
   - Trailing slash: `/_check` is 404, and `/_check/` redirects to `/_check//index`, which is 404. `/_check/index` and the other features work.
-  - `spring.mvc.servlet.path=/api`: `/api/_check/index` opens, but the redirect from `/api/_check` and the URLs in the list lack `/api`, so list links do not work and the Properties Viewer cannot load its metadata. `verify.sh` does not know this argument: open the `/api` address by hand.

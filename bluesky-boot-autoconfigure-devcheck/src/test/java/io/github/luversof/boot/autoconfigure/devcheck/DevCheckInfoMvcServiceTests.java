@@ -15,6 +15,7 @@ import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
 import org.springframework.boot.webmvc.autoconfigure.WebMvcRegistrations;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.mock.web.MockHttpServletMapping;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -28,6 +29,7 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
 import io.github.luversof.boot.devcheck.annotation.DevCheckController;
 import io.github.luversof.boot.devcheck.service.servlet.DevCheckInfoMvcService;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.MappingMatch;
 
 class DevCheckInfoMvcServiceTests {
 
@@ -76,6 +78,27 @@ class DevCheckInfoMvcServiceTests {
           assertThat(list)
               .isNotEmpty()
               .allSatisfy(info -> assertThat(info.urlList().get(0)).startsWith("/app/_check2/"));
+        });
+  }
+
+  @Test
+  void urlsKeepTheServletPath() {
+    // spring.mvc.servlet.path=/api
+    this.contextRunner
+        .withPropertyValues("bluesky-boot.dev-check.path-prefixes=/_check,/_check2")
+        .run(context -> {
+          var request = new MockHttpServletRequest("GET", "/app/api/_check2/devCheckInfoList");
+          request.setContextPath("/app");
+          request.setServletPath("/api");
+          request.setPathInfo("/_check2/devCheckInfoList");
+          request.setHttpServletMapping(
+              new MockHttpServletMapping("_check2", "/api/*", "dispatcher", MappingMatch.PATH));
+          RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
+
+          assertThat(context.getBean(DevCheckInfoMvcService.class).getDevCheckInfoList())
+              .isNotEmpty()
+              .allSatisfy(
+                  info -> assertThat(info.urlList().get(0)).startsWith("/app/api/_check2/"));
         });
   }
 

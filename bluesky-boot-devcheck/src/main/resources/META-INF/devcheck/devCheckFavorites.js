@@ -1,4 +1,29 @@
-/* Favorites shared by the dev-check pages (index, util).
+/* Search address and favorites shared by the list pages (index, util).
+   The search itself, devCheckSearch(), is the page's own. */
+
+// The address is the search: "#text" fills the box, and an address without "#" empties it.
+function devCheckSearchWithHash() {
+  var hash = location.hash.substring(1);
+  // a hand-edited "#50%" is not valid encoding - search for it as written instead of failing
+  try { hash = decodeURIComponent(hash); } catch (e) { /* keep as written */ }
+  document.getElementById("devCheckSearchInput").value = hash;
+  devCheckSearch();
+}
+window.onhashchange = function() { devCheckSearchWithHash(); };
+
+// Ctrl/Cmd+F -> focus search; Enter in the search box -> run search
+document.addEventListener("keydown", function(e) {
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && (e.key === "f" || e.key === "F")) {
+    var input = document.getElementById("devCheckSearchInput");
+    if (input) { e.preventDefault(); input.focus(); input.select(); }
+    return;
+  }
+  if (e.key === "Enter" && !e.isComposing && e.target && e.target.id === "devCheckSearchInput") {
+    e.preventDefault(); devCheckSearch();
+  }
+});
+
+/* Favorites.
    Each page defines before calling these: PAGE_FAV_SCOPE ('controller' or 'util'),
    FAV_ROW_SELECTOR, FAV_CONTAINER_SELECTOR, FAV_EDIT_MODE, __draggedFavId. */
 /* Favorites import/export (JSON) - client-side

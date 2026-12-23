@@ -238,7 +238,8 @@ buildNumber.properties
 # End of https://www.toptal.com/developers/gitignore/api/java,maven,eclipse,intellij,visualstudiocode
 
 # Claude Code 관련 파일 및 디렉토리
-.claude/
+.claude/*
+!.claude/skills/
 claude_session/
 
 # Git Bash(msys) 크래시 덤프
